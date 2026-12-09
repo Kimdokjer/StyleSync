@@ -286,7 +286,7 @@ function mapSVG(popups) {
 function topbar(title, opts = {}) {
   const left = opts.back
     ? `<button class="icon-btn" data-action="back" aria-label="Back">←</button>`
-    : `<img src="Assets/STYLESYNCLOGO.png" alt="" class="mini-logo" />`;
+    : `<a href="../" class="logo-link" title="Go to the StyleSync website" aria-label="Go to the StyleSync website"><img src="Assets/STYLESYNCLOGO.png" alt="" class="mini-logo" /></a>`;
   return `<header class="topbar">${left}<h2>${title}${opts.sub ? `<span class="sub">${opts.sub}</span>` : ""}</h2><span class="demo-pill">Demo</span></header>`;
 }
 
@@ -319,6 +319,7 @@ function viewWelcome() {
         <span><strong>I'm a creator</strong><span>Put your pop-up on the map and manage reservations.</span></span>
       </button>
       <p class="fine">Prototype with sample data. Free for shoppers.</p>
+      <a class="site-link" href="../">ⓘ About StyleSync: visit our website</a>
     </div>
   </div>`;
 }

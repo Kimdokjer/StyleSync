@@ -982,3 +982,34 @@ section[id] { scroll-margin-top: 84px; }
 @media (max-width: 380px) {
   .nav-actions .btn-primary { display: none; }
 }
+
+
+/* Prototype section */
+.proto-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 3rem;
+  align-items: center;
+}
+.proto-title {
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 4vw, 3rem);
+  margin: 0.75rem 0 1rem;
+}
+.proto-lead { color: var(--ink-light); font-size: 1.05rem; margin: 0 0 1.25rem; }
+.proto-list { padding-left: 1.2rem; margin: 0 0 1.75rem; color: #e7e5e4; display: grid; gap: 0.5rem; }
+.proto-note { font-size: 0.82rem; color: var(--ink-light); margin: 0; }
+.proto-phone {
+  justify-self: center;
+  width: min(300px, 80%);
+  border-radius: 36px;
+  padding: 10px;
+  background: #000;
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+  transition: transform 0.25s ease;
+}
+.proto-phone:hover { transform: translateY(-6px); }
+.proto-phone img { border-radius: 28px; }
+@media (max-width: 980px) {
+  .proto-grid { grid-template-columns: 1fr; }
+}
