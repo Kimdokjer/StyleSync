@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#b81d24" />
+  <title>StyleSync App Prototype</title>
+  <meta name="description" content="Working prototype of StyleSync: find Zamboanga's local clothing makers and their pop-ups near you, ranked by distance, not ad spend." />
+  <link rel="icon" href="Assets/STYLESYNCLOGO.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stage">
+    <aside class="side-info" aria-label="About this prototype">
+      <img src="Assets/STYLESYNCLOGO.png" alt="StyleSync logo" class="side-logo" />
+      <h1>StyleSync</h1>
+      <p class="side-tag">Good style lives closer than you think.</p>
+      <p>This is a working prototype of the StyleSync app. Try both sides:</p>
+      <ol>
+        <li><strong>Shopper:</strong> find a pop-up near WMSU, open a maker, and reserve a piece.</li>
+        <li><strong>Creator:</strong> publish a pop-up and see the reservation you just made.</li>
+      </ol>
+      <p class="side-note">All makers, items and events are sample data for demonstration. Venue locations are approximate. Nothing you enter leaves your browser.</p>
+      <button class="link-btn" id="resetDemo" type="button">Reset demo data</button>
+    </aside>
+
+    <div class="phone" role="application" aria-label="StyleSync app">
+      <div class="app" id="app"></div>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
