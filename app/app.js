@@ -140,6 +140,18 @@ const SEED_CREATORS = [
   { id: "c5", makerId: "m5", name: "Tessa Alvarez", email: "tela@stylesync.test", joined: "2021-09-09" },
   { id: "c6", makerId: "m6", name: "Nico Bautista", email: "baybay@stylesync.test", joined: "2024-04-04" }
 ];
+// First, middle (optional), last name and birthday for each sample account
+const SEED_PEOPLE = {
+  s1: ["Crystal", "Santos", "Dela Cruz", "2006-03-14"], s2: ["Ana", "Lopez", "Reyes", "2005-07-22"],
+  s3: ["Joy", "", "Mendoza", "2004-11-02"], s4: ["Miguel", "Ramos", "Santos", "2005-01-30"],
+  s5: ["Rhea", "Go", "Lim", "2006-09-09"], s6: ["Kenji", "", "Tan", "2004-05-18"],
+  s7: ["Bea", "Flores", "Cruz", "2007-02-11"], s8: ["Paolo", "Diaz", "Ramos", "2003-12-25"],
+  c1: ["Lara", "Mae", "Villanueva", "1998-04-03"], c2: ["Carlo", "", "Ignacio", "1996-10-17"],
+  c3: ["Mara", "Joy", "Gonzales", "2001-06-08"], c4: ["Jules", "", "Fernandez", "1999-08-21"],
+  c5: ["Tessa", "Rose", "Alvarez", "1994-02-27"], c6: ["Nico", "", "Bautista", "2000-12-01"]
+};
+const MIN_AGE = { shopper: 13, creator: 18 };
+
 const DEMO_LOGINS = [
   { email: "crystal@stylesync.test", label: "Shopper", who: "Crystal Dela Cruz" },
   { email: "puntada@stylesync.test", label: "Creator", who: "Puntada Crochet" }
@@ -205,8 +217,42 @@ let saved;
 try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
 const data = Object.assign(defaultState(), saved || {});
 function persist() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) { /* storage unavailable: keep in memory */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {
+    if (typeof toast === "function" && ui) toast("Browser storage is full. Try a smaller photo.");
+  }
 }
+
+// ---------- Names and birthdays ----------
+const cleanName = (s) => String(s || "").trim().replace(/\s+/g, " ");
+const validName = (s) => /^[\p{L}][\p{L} .'\-]*$/u.test(s) && s.length <= 30;
+function fullName(a) {
+  return [a.first, a.middle ? a.middle.trim()[0].toUpperCase() + "." : "", a.last].filter(Boolean).join(" ");
+}
+function ageOn(dob, today = new Date()) {
+  const b = parseISO(dob);
+  let age = today.getFullYear() - b.getFullYear();
+  const m = today.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < b.getDate())) age--;
+  return age;
+}
+function fmtLongDate(iso) {
+  const d = parseISO(iso);
+  return `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+function yearsAgo(n) {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - n);
+  return isoDate(d);
+}
+// Give every account first / middle / last fields (older saved accounts only had one name)
+data.accounts.forEach((a) => {
+  if (a.first == null) {
+    const seed = SEED_PEOPLE[a.id];
+    if (seed) [a.first, a.middle, a.last, a.dob] = seed;
+    else { const parts = cleanName(a.name).split(" "); a.last = parts.length > 1 ? parts.pop() : ""; a.first = parts.join(" "); a.middle = ""; a.dob = a.dob || null; }
+  }
+  a.name = fullName(a);
+});
 
 // ---------- Accounts ----------
 const account = (id) => data.accounts.find((a) => a.id === id);
@@ -234,7 +280,8 @@ const ui = {
   sheet: null, // { makerId, itemId, size, popupId }
   toast: null,
   form: {}, // values kept when a form re-renders with an error
-  error: null
+  error: null,
+  errorField: null
 };
 
 // ---------- Helpers ----------
@@ -288,14 +335,14 @@ function go(view, params = {}) {
   ui.view = view;
   ui.params = params;
   ui.sheet = null;
-  ui.error = null;
+  ui.error = null; ui.errorField = null;
   render(true);
 }
 function back() {
   const prev = ui.history.pop();
   if (prev) { ui.view = prev.view; ui.params = prev.params; }
   else ui.view = homeView();
-  ui.error = null;
+  ui.error = null; ui.errorField = null;
   render(true);
 }
 function tab(view, params = {}) {
@@ -303,14 +350,15 @@ function tab(view, params = {}) {
   ui.view = view;
   ui.params = params;
   ui.sheet = null;
-  ui.error = null;
+  ui.error = null; ui.errorField = null;
   render(true);
 }
 function toast(msg) {
   ui.toast = msg;
   render();
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { ui.toast = null; render(); }, 2400);
+  // Remove the toast without re-rendering, so nothing the user is typing gets reset
+  toast.t = setTimeout(() => { ui.toast = null; const t = $app.querySelector(".toast"); if (t) t.remove(); }, 2400);
 }
 // Guests can browse, but following and reserving need an account
 function requireShopper(reason) {
@@ -337,7 +385,9 @@ function artBg(color) {
   return `background: linear-gradient(145deg, ${color}1f, ${color}38)`;
 }
 function avatar(m, cls = "") {
-  return `<div class="avatar ${cls}" style="background:${m.color}">${esc(initials(m.name))}</div>`;
+  return m.photo
+    ? `<div class="avatar has-photo ${cls}"><img src="${m.photo}" alt="" /></div>`
+    : `<div class="avatar ${cls}" style="background:${m.color}">${esc(initials(m.name))}</div>`;
 }
 
 // ---------- Stylized map ----------
@@ -402,11 +452,21 @@ function personColor(acc) {
   const m = acc.makerId && maker(acc.makerId);
   return m ? m.color : COLORS[acc.name.length % COLORS.length];
 }
+function personPhoto(acc) {
+  if (acc.photo) return acc.photo;
+  const m = acc.makerId && maker(acc.makerId);
+  return m && m.photo ? m.photo : null;
+}
 function personAvatar(acc, cls = "") {
-  return `<div class="avatar round ${cls}" style="background:${personColor(acc)}">${esc(initials(acc.name))}</div>`;
+  const ph = personPhoto(acc);
+  return ph
+    ? `<div class="avatar round has-photo ${cls}"><img src="${ph}" alt="" /></div>`
+    : `<div class="avatar round ${cls}" style="background:${personColor(acc)}">${esc(initials(acc.first ? acc.first + " " + acc.last : acc.name))}</div>`;
 }
 function avatarStack(accs) {
-  return `<span class="avatar-stack">${accs.slice(0, 4).map((a) => `<span style="background:${personColor(a)}">${esc(initials(a.name))}</span>`).join("")}</span>`;
+  return `<span class="avatar-stack">${accs.slice(0, 4).map((a) => personPhoto(a)
+    ? `<span><img src="${personPhoto(a)}" alt="" /></span>`
+    : `<span style="background:${personColor(a)}">${esc(initials(a.first ? a.first + " " + a.last : a.name))}</span>`).join("")}</span>`;
 }
 
 // ---------- Views ----------
@@ -432,7 +492,7 @@ function tabbar() {
       ? [["explore", "◎", "Explore", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes], ["profile", "☺", "Profile", 0]]
       : [["explore", "◎", "Explore", 0], ["login", "→", "Log in", 0], ["signup", "＋", "Sign up", 0]];
   const map = { popup: "explore", maker: "explore", followers: r === "creator" ? "creator-home" : "explore", user: r === "creator" ? "creator-home" : "explore",
-    "edit-profile": "profile", "creator-item": "creator-pro", reserved: "reservations" };
+    "edit-profile": "profile", "change-password": "profile", "delete-account": "profile", "creator-item": "creator-pro", reserved: "reservations" };
   const current = map[ui.view] || ui.view;
   return `<nav class="tabbar" aria-label="App sections">${tabs.map(([v, i, l, c]) =>
     `<button class="tab ${current === v ? "active" : ""}" data-action="tab" data-view="${v}">
@@ -457,6 +517,36 @@ function viewWelcome() {
 }
 
 // ----- Auth -----
+function nameFields(f, u) {
+  const v = (k) => esc(f[k] != null ? f[k] : (u && u[k]) || "");
+  return `<div class="form-group"><span class="group-title">Your name</span>
+    <div class="field"><label for="fFirst">First name</label><input id="fFirst" name="first" autocomplete="given-name" maxlength="30" value="${v("first")}" required /></div>
+    <div class="field"><label for="fMiddle">Middle name <span class="opt">(optional)</span></label><input id="fMiddle" name="middle" autocomplete="additional-name" maxlength="30" value="${v("middle")}" /></div>
+    <div class="field"><label for="fLast">Last name</label><input id="fLast" name="last" autocomplete="family-name" maxlength="30" value="${v("last")}" required /></div>
+    <small class="hint">Shown as <strong id="namePreview">${esc(fullName({ first: f.first != null ? f.first : (u && u.first) || "First", middle: f.middle != null ? f.middle : (u && u.middle) || "", last: f.last != null ? f.last : (u && u.last) || "Last" }))}</strong> on StyleSync.</small>
+  </div>`;
+}
+function dobField(f, u, r) {
+  const val = f.dob != null ? f.dob : (u && u.dob) || "";
+  return `<div class="form-group"><span class="group-title">Date of birth</span>
+    <div class="field"><label for="fDob">Birthday</label><input id="fDob" name="dob" type="date" autocomplete="bday" min="${yearsAgo(100)}" max="${yearsAgo(MIN_AGE[r])}" value="${esc(val)}" required /></div>
+    <small class="hint">🔒 Private: only you can see it. ${r === "creator" ? "Creators must be 18 or older." : "You must be 13 or older to join."}</small>
+  </div>`;
+}
+function pwMeter(id) {
+  return `<div class="pw-meter" aria-hidden="true"><span id="${id}Bar"></span></div><small class="hint" id="${id}Hint">At least 8 characters, with a letter and a number.</small>`;
+}
+function photoPicker(current, label) {
+  const ph = ui.form.photo != null ? ui.form.photo : current;
+  return `<div class="photo-row">
+    ${ph ? `<div class="avatar xl round has-photo"><img src="${ph}" alt="" /></div>` : `<div class="avatar xl round photo-empty">📷</div>`}
+    <div class="photo-actions"><span class="group-title">${label}</span>
+      <label class="btn btn-outline btn-sm">Upload photo<input type="file" accept="image/png, image/jpeg, image/webp" data-action="photo" hidden /></label>
+      ${ph ? `<button type="button" class="link-btn sm" data-action="remove-photo">Remove photo</button>` : `<small class="hint">JPG or PNG, up to 5 MB</small>`}
+    </div>
+  </div>`;
+}
+
 function errorBox() {
   return ui.error ? `<div class="form-error" role="alert">${esc(ui.error)}</div>` : "";
 }
@@ -492,11 +582,11 @@ function viewSignup() {
       <div class="role-list">
         <button class="role-card" data-action="signup-role" data-role="shopper">
           <span class="ri" aria-hidden="true">🛍️</span>
-          <span><strong>I'm a shopper</strong><span>Find this week's pop-ups, follow makers and reserve local pieces. Always free.</span></span>
+          <span><strong>I'm a shopper</strong><span>Find this week's pop-ups, follow makers and reserve local pieces. Always free. Ages 13 and up.</span></span>
         </button>
         <button class="role-card" data-action="signup-role" data-role="creator">
           <span class="ri" aria-hidden="true">🧵</span>
-          <span><strong>I'm a creator</strong><span>I make my own clothes. Put my pop-ups on the map and manage reservations.</span></span>
+          <span><strong>I'm a creator</strong><span>I make my own clothes. Put my pop-ups on the map and manage reservations. Ages 18 and up.</span></span>
         </button>
       </div>
       <p class="switch-auth">Already have an account? <button class="link-btn" data-action="go-replace" data-view="login">Log in</button></p>
@@ -511,24 +601,30 @@ function viewSignup() {
       <p>${creator ? "Basic is free: a verified profile, pop-up listings and reservations." : "Free forever. Follow makers and reserve pieces for pickup."}</p></div>
     ${errorBox()}
     <form id="signupForm" novalidate>
-      <div class="field"><label for="suName">Your full name</label><input id="suName" name="name" autocomplete="name" maxlength="40" value="${esc(f.name || "")}" required /></div>
-      ${creator ? `
-      <div class="field"><label for="suShop">Shop or brand name</label><input id="suShop" name="shop" maxlength="30" placeholder="e.g. Hilo Handmade" value="${esc(f.shop || "")}" required /></div>
-      <div class="field"><label for="suStyle">Main style</label><select id="suStyle" name="style">
-        ${STYLES.slice(1).map((s) => `<option ${f.style === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
-      <div class="field"><label for="suBio">About your work <span class="opt">(optional)</span></label><textarea id="suBio" name="bio" rows="2" maxlength="140" placeholder="What do you make, and how?">${esc(f.bio || "")}</textarea></div>` : ""}
-      <div class="field"><label for="suArea">Area in Zamboanga City</label><select id="suArea" name="area">
-        ${AREAS.map((a) => `<option ${f.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
-      ${creator ? "" : `<div class="field"><span class="lbl">Styles you like <span class="opt">(optional)</span></span><div class="chips wrap">
-        ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
-      <div class="field"><label for="suEmail">Email</label><input id="suEmail" name="email" type="email" autocomplete="email" value="${esc(f.email || "")}" required /></div>
-      <div class="field"><label for="suPw">Password</label>
-        <div class="pw-wrap"><input id="suPw" name="password" type="password" autocomplete="new-password" minlength="8" value="${esc(f.password || "")}" required />
-        <button type="button" class="pw-toggle" data-action="toggle-pw" data-for="suPw">Show</button></div>
-        <small class="hint">At least 8 characters, with a letter and a number.</small></div>
-      <div class="field"><label for="suPw2">Confirm password</label><input id="suPw2" name="password2" type="password" autocomplete="new-password" value="${esc(f.password2 || "")}" required /></div>
+      ${nameFields(f)}
+      ${dobField(f, null, r)}
+      ${creator ? `<div class="form-group"><span class="group-title">Your shop</span>
+        <div class="field"><label for="suShop">Shop or brand name</label><input id="suShop" name="shop" maxlength="30" placeholder="e.g. Hilo Handmade" value="${esc(f.shop || "")}" required /></div>
+        <div class="field"><label for="suStyle">Main style</label><select id="suStyle" name="style">
+          ${STYLES.slice(1).map((s) => `<option ${f.style === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+        <div class="field"><label for="suBio">About your work <span class="opt">(optional)</span></label><textarea id="suBio" name="bio" rows="2" maxlength="140" placeholder="What do you make, and how?">${esc(f.bio || "")}</textarea></div>
+      </div>` : ""}
+      <div class="form-group"><span class="group-title">${creator ? "Where you sell" : "About you"}</span>
+        <div class="field"><label for="suArea">Area in Zamboanga City</label><select id="suArea" name="area">
+          ${AREAS.map((a) => `<option ${f.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        ${creator ? "" : `<div class="field"><span class="lbl">Styles you like <span class="opt">(optional)</span></span><div class="chips wrap">
+          ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      </div>
+      <div class="form-group"><span class="group-title">Login details</span>
+        <div class="field"><label for="suEmail">Email</label><input id="suEmail" name="email" type="email" autocomplete="email" value="${esc(f.email || "")}" required /></div>
+        <div class="field"><label for="suPw">Password</label>
+          <div class="pw-wrap"><input id="suPw" name="password" type="password" autocomplete="new-password" minlength="8" value="${esc(f.password || "")}" required />
+          <button type="button" class="pw-toggle" data-action="toggle-pw" data-for="suPw">Show</button></div>
+          ${pwMeter("suPw")}</div>
+        <div class="field"><label for="suPw2">Confirm password</label><input id="suPw2" name="password2" type="password" autocomplete="new-password" value="${esc(f.password2 || "")}" required /></div>
+      </div>
       ${creator ? `<label class="check-row"><input type="checkbox" name="maker" ${f.maker ? "checked" : ""}/> <span>I make or upcycle the pieces I sell myself. I don't resell mass-produced items.</span></label>` : ""}
-      <label class="check-row"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""}/> <span>I agree that this demo saves my account only in this browser.</span></label>
+      <label class="check-row"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""}/> <span>I agree that this demo saves my account only in this browser, and that StyleSync handles my data under the Data Privacy Act of 2012.</span></label>
       <button class="btn btn-primary btn-block" type="submit">${creator ? "Create my shop" : "Create my account"}</button>
     </form>
     ${creator ? `<p class="note-sm">New creators are verified by the StyleSync team before their pop-ups appear on the shopper map.</p>` : ""}
@@ -548,6 +644,21 @@ function followedMakersList(acc) {
     : `<p class="empty">Not following any makers yet.</p>`;
 }
 
+function accountSection(u) {
+  const age = u.dob ? ageOn(u.dob) : null;
+  return `<div class="section-title" style="margin-top:1rem"><h3>Account</h3><span>Only you can see this</span></div>
+      <div class="info-grid">
+        <div class="info-row"><span class="ii">👤</span><div><strong>${esc([u.first, u.middle, u.last].filter(Boolean).join(" "))}</strong><small>Full name · shown as ${esc(u.name)}</small></div></div>
+        <div class="info-row"><span class="ii">🎂</span><div>${u.dob ? `<strong>${fmtLongDate(u.dob)}</strong><small>${age} years old · private</small>` : `<strong>No birthday yet</strong><small><button class="link-btn sm" data-action="go" data-view="edit-profile">Add your birthday</button></small>`}</div></div>
+        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email · joined ${fmtMonth(u.joined)}</small></div></div>
+      </div>
+      <div class="account-actions">
+        <button class="btn btn-outline" data-action="go" data-view="change-password">🔑 Change password</button>
+        <button class="btn btn-outline logout-btn" data-action="logout">Log out</button>
+      </div>
+      <button class="link-btn danger" data-action="go" data-view="delete-account">Delete my account</button>`;
+}
+
 function viewProfile() {
   const u = me();
   if (!u) return viewLogin();
@@ -564,14 +675,10 @@ function viewProfile() {
       ${u.styles && u.styles.length ? `<div class="chips wrap tags">${u.styles.map((s) => `<span class="chip on">${esc(s)}</span>`).join("")}</div>` : ""}
       ${profileStats([[Object.keys(followsOf(u)).length, "Following", `data-action="tab" data-view="following"`], [mine.filter((r) => r.status === "reserved").length, "Reserved", `data-action="tab" data-view="reservations"`], [mine.filter((r) => r.status === "picked").length, "Picked up"]])}
       <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit profile</button>
-      <div class="section-title" style="margin-top:1.2rem"><h3>Makers you follow</h3><span>Visible to those makers</span></div>
+      <div class="section-title" style="margin-top:1.2rem"><h3>Makers you follow</h3><span>They can see your public profile</span></div>
       ${followedMakersList(u)}
-      <div class="section-title" style="margin-top:1rem"><h3>Account</h3></div>
-      <div class="info-grid">
-        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email</small></div></div>
-        <div class="info-row"><span class="ii">🔒</span><div><strong>Profile visibility</strong><small>Makers you follow can see your name, area, bio and styles. Never your email.</small></div></div>
-      </div>
-      <button class="btn btn-outline btn-block logout" data-action="logout">Log out</button>
+      <div class="visibility-note">🔒 Makers you follow see your name, photo, area, bio and styles. Never your email or birthday.</div>
+      ${accountSection(u)}
     </div>
   </main>`;
 }
@@ -593,12 +700,7 @@ function viewCreatorProfile(u) {
       ${m.verified ? `<button class="btn btn-outline btn-block" style="margin-top:0.5rem" data-action="preview-shop" data-id="${m.id}">👁 See my shop as shoppers do</button>` : ""}
       <div class="section-title" style="margin-top:1.2rem"><h3>Followers</h3><button class="link-btn sm" data-action="open-followers" data-id="${m.id}">See all</button></div>
       ${fs.length ? fs.slice(0, 3).map(followerRow(m.id)).join("") : `<p class="empty">No followers yet. Share your shop at your next pop-up.</p>`}
-      <div class="section-title" style="margin-top:1rem"><h3>Account</h3></div>
-      <div class="info-grid">
-        <div class="info-row"><span class="ii">👤</span><div><strong>${esc(u.name)}</strong><small>Account holder · joined ${fmtMonth(u.joined)}</small></div></div>
-        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email</small></div></div>
-      </div>
-      <button class="btn btn-outline btn-block logout" data-action="logout">Log out</button>
+      ${accountSection(u)}
     </div>
   </main>`;
 }
@@ -615,17 +717,61 @@ function viewEditProfile() {
   <main class="screen">
     ${errorBox()}
     <form id="editForm" novalidate>
-      <div class="field"><label for="edName">Your full name</label><input id="edName" name="name" maxlength="40" value="${val("name", u.name)}" required /></div>
-      ${creator ? `
-      <div class="field"><label for="edShop">Shop or brand name</label><input id="edShop" name="shop" maxlength="30" value="${val("shop", m.name)}" required /></div>
-      <div class="field"><label for="edStyle">Main style</label><select id="edStyle" name="style">
-        ${STYLES.slice(1).map((s) => `<option ${(f.style || m.style) === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>` : ""}
-      <div class="field"><label for="edArea">Area in Zamboanga City</label><select id="edArea" name="area">
-        ${AREAS.map((a) => `<option ${(f.area || (creator ? m.area : u.area)) === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
-      <div class="field"><label for="edBio">${creator ? "About your work" : "Bio"}</label><textarea id="edBio" name="bio" rows="3" maxlength="140">${val("bio", creator ? m.bio : u.bio)}</textarea></div>
-      ${creator ? "" : `<div class="field"><span class="lbl">Styles you like</span><div class="chips wrap">
-        ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      ${photoPicker(creator ? m.photo : u.photo, creator ? "Shop logo or photo" : "Profile photo")}
+      ${nameFields(f, u)}
+      ${dobField(f, u, u.role)}
+      ${creator ? `<div class="form-group"><span class="group-title">Your shop</span>
+        <div class="field"><label for="edShop">Shop or brand name</label><input id="edShop" name="shop" maxlength="30" value="${val("shop", m.name)}" required /></div>
+        <div class="field"><label for="edStyle">Main style</label><select id="edStyle" name="style">
+          ${STYLES.slice(1).map((s) => `<option ${(f.style || m.style) === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+      </div>` : ""}
+      <div class="form-group"><span class="group-title">${creator ? "About your shop" : "About you"}</span>
+        <div class="field"><label for="edArea">Area in Zamboanga City</label><select id="edArea" name="area">
+          ${AREAS.map((a) => `<option ${(f.area || (creator ? m.area : u.area)) === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        <div class="field"><label for="edBio">${creator ? "About your work" : "Bio"} <span class="opt">(optional)</span></label><textarea id="edBio" name="bio" rows="3" maxlength="140" data-count="bioCount">${val("bio", creator ? m.bio : u.bio)}</textarea>
+          <small class="hint right"><span id="bioCount">${(f.bio != null ? f.bio : (creator ? m.bio : u.bio) || "").length}</span>/140</small></div>
+        ${creator ? "" : `<div class="field"><span class="lbl">Styles you like</span><div class="chips wrap">
+          ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      </div>
       <button class="btn btn-primary btn-block" type="submit">Save changes</button>
+    </form>
+  </main>`;
+}
+
+function viewChangePassword() {
+  if (!me()) return viewLogin();
+  const f = ui.form;
+  return `${topbar("Change password", { back: true })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="pwForm" novalidate>
+      <div class="field"><label for="cpOld">Current password</label><input id="cpOld" name="current" type="password" autocomplete="current-password" value="${esc(f.current || "")}" required /></div>
+      <div class="field"><label for="cpNew">New password</label>
+        <div class="pw-wrap"><input id="cpNew" name="password" type="password" autocomplete="new-password" value="${esc(f.password || "")}" required />
+        <button type="button" class="pw-toggle" data-action="toggle-pw" data-for="cpNew">Show</button></div>
+        ${pwMeter("cpNew")}</div>
+      <div class="field"><label for="cpNew2">Confirm new password</label><input id="cpNew2" name="password2" type="password" autocomplete="new-password" value="${esc(f.password2 || "")}" required /></div>
+      <button class="btn btn-primary btn-block" type="submit">Update password</button>
+    </form>
+  </main>`;
+}
+
+function viewDeleteAccount() {
+  const u = me();
+  if (!u) return viewLogin();
+  const creator = u.role === "creator";
+  const f = ui.form;
+  return `${topbar("Delete account", { back: true })}
+  <main class="screen">
+    <div class="danger-card">
+      <strong>This can't be undone.</strong>
+      <span>Deleting your account removes ${creator ? "your shop, pieces, pop-ups and the reservations shoppers made with you" : "your profile, follows and reservations"} from this browser.</span>
+    </div>
+    ${errorBox()}
+    <form id="deleteForm" novalidate>
+      <div class="field"><label for="dlPw">Enter your password to confirm</label><input id="dlPw" name="password" type="password" autocomplete="current-password" value="${esc(f.password || "")}" required /></div>
+      <label class="check-row"><input type="checkbox" name="sure" ${f.sure ? "checked" : ""}/> <span>I understand my account will be permanently deleted.</span></label>
+      <button class="btn btn-danger btn-block" type="submit">Delete my account</button>
     </form>
   </main>`;
 }
@@ -994,9 +1140,12 @@ function render(scrollTop) {
     welcome: viewWelcome, login: viewLogin, signup: viewSignup,
     explore: viewExplore, popup: viewPopup, maker: viewMaker, reserved: viewReserved,
     reservations: viewReservations, following: viewFollowing,
-    profile: viewProfile, "edit-profile": viewEditProfile, followers: viewFollowers, user: viewUser,
+    profile: viewProfile, "edit-profile": viewEditProfile, "change-password": viewChangePassword, "delete-account": viewDeleteAccount, followers: viewFollowers, user: viewUser,
     "creator-home": viewCreatorHome, "creator-new": viewCreatorNew, "creator-pro": viewCreatorPro, "creator-item": viewCreatorItem
   };
+  // Re-rendering the same screen keeps whatever is typed in its form
+  if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
+  $app.dataset.view = ui.view;
   const prevScreen = $app.querySelector(".screen");
   const keep = !scrollTop && prevScreen ? prevScreen.scrollTop : 0;
   const focusId = document.activeElement && document.activeElement.id;
@@ -1010,6 +1159,8 @@ function render(scrollTop) {
 
   const screen = $app.querySelector(".screen");
   if (screen) screen.scrollTop = keep;
+  if (ui.errorField) { const bad = $app.querySelector(`form [name="${ui.errorField}"]`); if (bad) bad.classList.add("invalid"); }
+  ["suPw", "cpNew"].forEach(updateMeter);
   if (focusId) {
     const el = document.getElementById(focusId);
     if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) { /* not a text input */ } }
@@ -1024,18 +1175,74 @@ function captureForm() {
   for (const [k, v] of fd.entries()) ui.form[k] = v;
   form.querySelectorAll('input[type="checkbox"]').forEach((c) => { ui.form[c.name] = c.checked; });
 }
-function fail(msg) {
+function fail(msg, field) {
   captureForm();
   ui.error = msg;
+  ui.errorField = field || null;
   render(true);
+  if (field) {
+    const el = $app.querySelector(`form [name="${field}"]`);
+    if (el) { el.classList.add("invalid"); el.focus(); el.scrollIntoView({ block: "center" }); }
+  }
+}
+function pwScore(pw) {
+  let n = 0;
+  if (pw.length >= 8) n++;
+  if (pw.length >= 12) n++;
+  if (/[a-z]/i.test(pw) && /\d/.test(pw)) n++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) n++;
+  if (/[^a-z0-9]/i.test(pw)) n++;
+  return pw.length < 8 || !(/[a-z]/i.test(pw) && /\d/.test(pw)) ? Math.min(n, 1) : n;
+}
+function updateMeter(id) {
+  const inp = document.getElementById(id), bar = document.getElementById(id + "Bar"), hint = document.getElementById(id + "Hint");
+  if (!inp || !bar) return;
+  const pw = inp.value, sc = pwScore(pw);
+  const lv = [["0%", "#d6d3d1", "At least 8 characters, with a letter and a number."], ["25%", "#b81d24", "Too weak: use 8+ characters with a letter and a number."],
+    ["50%", "#ee6326", "Fair. Longer is stronger."], ["75%", "#c99a06", "Good. Add a symbol or mixed case for strong."], ["100%", "#1f7a4d", "Strong password."], ["100%", "#1f7a4d", "Strong password."]];
+  const [w, c, t] = pw ? lv[Math.max(1, sc)] : lv[0];
+  bar.style.width = w; bar.style.background = c; hint.textContent = t;
+}
+// Shrink an uploaded photo to a 192 px square so it fits in browser storage
+function readPhoto(file, done) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast("Please choose a JPG, PNG or WebP image");
+  if (file.size > 5 * 1024 * 1024) return toast("That photo is over 5 MB");
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    const S = 192, c = document.createElement("canvas");
+    c.width = c.height = S;
+    const k = Math.min(img.width, img.height);
+    c.getContext("2d").drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, S, S);
+    URL.revokeObjectURL(url);
+    done(c.toDataURL("image/jpeg", 0.82));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image"); };
+  img.src = url;
 }
 function login(acc) {
   data.session = acc.id;
   persist();
-  ui.form = {}; ui.error = null; ui.history = [];
+  ui.form = {}; ui.error = null; ui.errorField = null; ui.history = [];
   ui.view = homeView(); ui.params = {};
   render(true);
-  toast(`Welcome, ${acc.name.split(" ")[0]}!`);
+  toast(`Welcome, ${acc.first || acc.name.split(" ")[0]}!`);
+}
+
+// Validate first / middle / last name and birthday (sign-up and edit profile)
+function checkPerson(f, r) {
+  const first = cleanName(f.get("first")), middle = cleanName(f.get("middle")), last = cleanName(f.get("last")), dob = String(f.get("dob") || "");
+  if (first.length < 1) return { error: "Please enter your first name.", field: "first" };
+  if (!validName(first)) return { error: "Your first name can only use letters, spaces, hyphens, apostrophes and periods.", field: "first" };
+  if (middle && !validName(middle)) return { error: "Your middle name can only use letters, spaces, hyphens, apostrophes and periods.", field: "middle" };
+  if (last.length < 1) return { error: "Please enter your last name.", field: "last" };
+  if (!validName(last)) return { error: "Your last name can only use letters, spaces, hyphens, apostrophes and periods.", field: "last" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { error: "Please enter your date of birth.", field: "dob" };
+  const age = ageOn(dob);
+  if (parseISO(dob) > new Date()) return { error: "Your birthday can't be in the future.", field: "dob" };
+  if (age > 100) return { error: "Please check your date of birth.", field: "dob" };
+  if (age < MIN_AGE[r]) return { error: r === "creator" ? "Creators must be 18 or older to sell on StyleSync." : "You must be 13 or older to use StyleSync.", field: "dob" };
+  return { value: { first, middle, last, dob } };
 }
 
 // ---------- Events ----------
@@ -1049,7 +1256,7 @@ $app.addEventListener("click", (e) => {
 
   if (a === "tab") { ui.form = {}; tab(el.dataset.view); }
   else if (a === "go") { ui.form = {}; go(el.dataset.view); }
-  else if (a === "go-replace") { ui.form = {}; ui.view = el.dataset.view; ui.params = {}; ui.error = null; render(true); }
+  else if (a === "go-replace") { ui.form = {}; ui.view = el.dataset.view; ui.params = {}; ui.error = null; ui.errorField = null; render(true); }
   else if (a === "back") back();
   else if (a === "signup-role") { ui.form = {}; go("signup", { role: el.dataset.role }); }
   else if (a === "toggle-pw") {
@@ -1067,11 +1274,13 @@ $app.addEventListener("click", (e) => {
     const s = el.dataset.size;
     ui.form.sizes = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
     render();
+  } else if (a === "remove-photo") {
+    captureForm(); ui.form.photo = ""; render();
   } else if (a === "demo-login") {
     const acc = data.accounts.find((x) => x.email === el.dataset.email);
     if (acc) login(acc);
   } else if (a === "logout") {
-    const name = me() ? me().name.split(" ")[0] : "";
+    const name = me() ? me().first || me().name.split(" ")[0] : "";
     data.session = null; persist();
     ui.history = []; ui.view = "welcome"; ui.params = {}; ui.form = {};
     render(true);
@@ -1137,6 +1346,21 @@ $app.addEventListener("change", (e) => {
   const a = e.target.dataset.action;
   if (a === "sort") { ui.sort = e.target.value; render(); }
   if (a === "pickup") { ui.sheet.popupId = e.target.value; render(); }
+  if (a === "photo" && e.target.files && e.target.files[0]) {
+    captureForm();
+    readPhoto(e.target.files[0], (dataUrl) => { ui.form.photo = dataUrl; render(); });
+  }
+});
+
+$app.addEventListener("input", (e) => {
+  const t = e.target;
+  t.classList.remove("invalid");
+  if (t.id === "suPw" || t.id === "cpNew") updateMeter(t.id);
+  if (t.dataset.count) { const c = document.getElementById(t.dataset.count); if (c) c.textContent = t.value.length; }
+  if (["first", "middle", "last"].includes(t.name)) {
+    const form = t.form, pv = document.getElementById("namePreview");
+    if (pv) pv.textContent = fullName({ first: cleanName(form.first.value) || "First", middle: cleanName(form.middle.value), last: cleanName(form.last.value) || "Last" }) ;
+  }
 });
 
 $app.addEventListener("submit", (e) => {
@@ -1155,19 +1379,21 @@ $app.addEventListener("submit", (e) => {
 
   if (id === "signupForm") {
     const r = ui.params.role;
-    const name = str("name"), email = str("email").toLowerCase(), pw = String(f.get("password") || ""), pw2 = String(f.get("password2") || "");
-    if (name.length < 2) return fail("Please enter your full name.");
-    if (r === "creator" && str("shop").length < 2) return fail("Please enter your shop or brand name.");
-    if (!validEmail(email)) return fail("Please enter a valid email address.");
-    if (data.accounts.some((x) => x.email.toLowerCase() === email)) return fail("An account with this email already exists. Try logging in.");
-    if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return fail("Your password needs at least 8 characters, with a letter and a number.");
-    if (pw !== pw2) return fail("The two passwords don't match.");
-    if (r === "creator" && !f.get("maker")) return fail("StyleSync is for makers who make or upcycle their own pieces. Please confirm this.");
-    if (!f.get("terms")) return fail("Please tick the box to agree to saving your account in this browser.");
-    if (r === "creator" && data.makers.some((m) => m.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists. Try another name.");
+    const email = str("email").toLowerCase(), pw = String(f.get("password") || ""), pw2 = String(f.get("password2") || "");
+    const person = checkPerson(f, r);
+    if (person.error) return fail(person.error, person.field);
+    if (r === "creator" && str("shop").length < 2) return fail("Please enter your shop or brand name.", "shop");
+    if (r === "creator" && data.makers.some((m) => m.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists. Try another name.", "shop");
+    if (!validEmail(email)) return fail("Please enter a valid email address.", "email");
+    if (data.accounts.some((x) => x.email.toLowerCase() === email)) return fail("An account with this email already exists. Try logging in.", "email");
+    if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return fail("Your password needs at least 8 characters, with a letter and a number.", "password");
+    if (pw !== pw2) return fail("The two passwords don't match.", "password2");
+    if (r === "creator" && !f.get("maker")) return fail("StyleSync is for makers who make or upcycle their own pieces. Please confirm this.", "maker");
+    if (!f.get("terms")) return fail("Please tick the box to agree before creating your account.", "terms");
     const now = isoDate(new Date());
     const uid = (r === "creator" ? "c" : "s") + Date.now().toString(36);
-    const acc = { id: uid, role: r, name, email, pw: hashPw(email, pw), area: str("area"), joined: now };
+    const acc = { id: uid, role: r, ...person.value, email, pw: hashPw(email, pw), area: str("area"), joined: now };
+    acc.name = fullName(acc);
     if (r === "creator") {
       const mid = "u" + Date.now().toString(36);
       data.makers.push({ id: mid, name: str("shop"), style: str("style"), area: str("area"), bio: str("bio"),
@@ -1183,20 +1409,64 @@ $app.addEventListener("submit", (e) => {
 
   if (id === "editForm") {
     const u = me();
-    if (str("name").length < 2) return fail("Please enter your full name.");
-    u.name = str("name");
+    const person = checkPerson(f, u.role);
+    if (person.error) return fail(person.error, person.field);
+    const photo = ui.form.photo;
     if (u.role === "creator") {
       const m = maker(u.makerId);
-      if (str("shop").length < 2) return fail("Please enter your shop name.");
-      if (data.makers.some((x) => x.id !== m.id && x.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists.");
+      if (str("shop").length < 2) return fail("Please enter your shop name.", "shop");
+      if (data.makers.some((x) => x.id !== m.id && x.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists.", "shop");
       Object.assign(m, { name: str("shop"), style: str("style"), area: str("area"), bio: str("bio") });
+      if (photo != null) m.photo = photo || null;
     } else {
       Object.assign(u, { area: str("area"), bio: str("bio"), styles: ui.form.styles || u.styles || [] });
+      if (photo != null) u.photo = photo || null;
     }
+    Object.assign(u, person.value);
+    u.name = fullName(u);
     persist();
     ui.form = {};
     back();
     return toast("Profile saved");
+  }
+
+  if (id === "pwForm") {
+    const u = me();
+    const cur = String(f.get("current") || ""), pw = String(f.get("password") || ""), pw2 = String(f.get("password2") || "");
+    if (u.pw !== hashPw(u.email, cur)) return fail("Your current password is incorrect.", "current");
+    if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return fail("Your new password needs at least 8 characters, with a letter and a number.", "password");
+    if (pw === cur) return fail("Choose a password you haven't used here before.", "password");
+    if (pw !== pw2) return fail("The two new passwords don't match.", "password2");
+    u.pw = hashPw(u.email, pw);
+    persist();
+    ui.form = {};
+    back();
+    return toast("Password updated");
+  }
+
+  if (id === "deleteForm") {
+    const u = me();
+    if (u.pw !== hashPw(u.email, String(f.get("password") || ""))) return fail("That password is incorrect.", "password");
+    if (!f.get("sure")) return fail("Please tick the box to confirm.", "sure");
+    if (u.role === "creator") {
+      const mid = u.makerId;
+      data.makers = data.makers.filter((m) => m.id !== mid);
+      delete data.items[mid];
+      data.creatorPopups = data.creatorPopups.filter((p) => !p.makers.includes(mid));
+      data.reservations = data.reservations.filter((r) => r.makerId !== mid);
+      data.accounts.forEach((a) => { if (a.follows && a.follows[mid]) { a.follows = { ...a.follows }; delete a.follows[mid]; } });
+    } else {
+      data.reservations.filter((r) => r.shopperId === u.id && r.status === "reserved").forEach((r) => {
+        const it = item(r.makerId, r.itemId); if (it) data.inventory[it.id] = stockOf(it) + 1;
+      });
+      data.reservations = data.reservations.filter((r) => r.shopperId !== u.id);
+    }
+    data.accounts = data.accounts.filter((a) => a.id !== u.id);
+    data.session = null;
+    persist();
+    ui.history = []; ui.view = "welcome"; ui.params = {}; ui.form = {};
+    render(true);
+    return toast("Your account was deleted");
   }
 
   if (id === "itemForm") {
