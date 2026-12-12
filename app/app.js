@@ -1,6 +1,8 @@
 /* StyleSync app prototype
- * Vanilla JS, no build step. All data below is SAMPLE DATA for demonstration.
- * State is kept in localStorage so each visitor can try the full flow.
+ * Vanilla JS, no build step, no database. All makers, items, events and
+ * accounts below are SAMPLE DATA for demonstration.
+ * Accounts, sessions, follows and reservations are saved in this browser's
+ * localStorage so every visitor can try the full flow, including sign-up and login.
  */
 
 // ---------- Sample data ----------
@@ -75,9 +77,73 @@ const SEED_POPUPS = [
   { id: "p6", title: "Plaza Pershing Night Pop-up", venue: "plaza", day: 4, start: "17:00", end: "21:00", makers: ["m2", "m4"] }
 ];
 
-const CREATOR_ID = "m3"; // In this demo, the creator side is logged in as Puntada Crochet.
+
 const STYLES = ["All", "Upcycled", "Streetwear", "Crochet", "Hand-painted", "Filipiniana-inspired", "Basics"];
-const STORE_KEY = "stylesync-demo-v1";
+const AREAS = ["Baliwasan", "Canelar", "Guiwan", "Pasonanca", "Pueblo", "San Jose", "Sta. Maria", "Sta. Catalina", "Tetuan", "Tumaga", "Putik", "Other"];
+const ITEM_TYPES = [["tee", "T-shirt"], ["shirt", "Button-down"], ["top", "Top or blouse"], ["hoodie", "Hoodie"], ["jacket", "Jacket or cardigan"], ["skirt", "Skirt or shorts"], ["bag", "Bag"], ["hat", "Hat or cap"]];
+const SIZES = ["XS", "S", "M", "L", "XL", "One size"];
+const COLORS = ["#2f4f7a", "#b81d24", "#ee6326", "#7a4a2f", "#3f6b5a", "#6b3f7a", "#1b2838", "#a0522d"];
+const STORE_KEY = "stylesync-demo-v2";
+const DEMO_PW = "demo1234";
+
+// ---------- Demo password hashing ----------
+// Prototype only: there is no server, so accounts live in this browser.
+// Passwords are never stored as typed; they are salted and hashed (cyrb53).
+// The production app will use a secure server with proper password hashing.
+function cyrb53(str, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
+}
+const hashPw = (email, pw) => cyrb53("stylesync:" + email.toLowerCase() + ":" + pw, 7);
+
+// ---------- Sample accounts ----------
+// Shoppers follow makers; these follows are what creators see as their followers.
+const SEED_SHOPPERS = [
+  { id: "s1", name: "Crystal Dela Cruz", email: "crystal@stylesync.test", area: "Baliwasan", joined: "2025-08-14", color: "#b81d24",
+    bio: "BS Accountancy student at WMSU. Always hunting for crochet tops and one-of-a-kind tees.", styles: ["Crochet", "Streetwear"],
+    follows: { m3: "2025-09-02", m4: "2025-10-11", m2: "2025-11-20" } },
+  { id: "s2", name: "Ana Reyes", email: "ana@stylesync.test", area: "Tetuan", joined: "2025-07-03", color: "#7a4a2f",
+    bio: "Nursing student. I like Filipiniana-inspired pieces I can wear to class.", styles: ["Filipiniana-inspired", "Crochet"],
+    follows: { m3: "2025-07-20", m1: "2025-08-01", m5: "2025-08-15" } },
+  { id: "s3", name: "Joy Mendoza", email: "joy@stylesync.test", area: "Sta. Maria", joined: "2025-09-21", color: "#3f6b5a",
+    bio: "Weekend bazaar regular. Basics and bucket hats.", styles: ["Basics", "Crochet"],
+    follows: { m3: "2025-09-25", m6: "2025-10-02" } },
+  { id: "s4", name: "Miguel Santos", email: "miguel@stylesync.test", area: "Canelar", joined: "2025-06-30", color: "#161514",
+    bio: "Streetwear and hand-painted caps. Engineering student.", styles: ["Streetwear", "Hand-painted"],
+    follows: { m2: "2025-07-02", m4: "2025-07-09" } },
+  { id: "s5", name: "Rhea Lim", email: "rhea@stylesync.test", area: "Pasonanca", joined: "2025-10-05", color: "#6b3f7a",
+    bio: "Thrift and upcycling fan. Trying to buy less fast fashion this year.", styles: ["Upcycled", "Crochet"],
+    follows: { m3: "2025-10-06", m5: "2025-10-20", m1: "2025-11-03" } },
+  { id: "s6", name: "Kenji Tan", email: "kenji@stylesync.test", area: "Tumaga", joined: "2025-11-12", color: "#2f4f7a",
+    bio: "IT student. Hoodies, boxy tees and gifts for my sister.", styles: ["Streetwear", "Basics"],
+    follows: { m2: "2025-11-12", m6: "2025-11-14", m3: "2025-11-30" } },
+  { id: "s7", name: "Bea Cruz", email: "bea@stylesync.test", area: "Pueblo", joined: "2025-08-28", color: "#ee6326",
+    bio: "I collect hand-painted totes from every bazaar I go to.", styles: ["Hand-painted", "Crochet"],
+    follows: { m4: "2025-09-01", m3: "2025-12-01" } },
+  { id: "s8", name: "Paolo Ramos", email: "paolo@stylesync.test", area: "San Jose", joined: "2025-12-02", color: "#a0522d",
+    bio: "Denim and patchwork everything.", styles: ["Upcycled", "Streetwear"],
+    follows: { m1: "2025-12-03", m2: "2025-12-03" } }
+];
+// One creator account per sample maker. The maker is the shop; the account is the person running it.
+const SEED_CREATORS = [
+  { id: "c1", makerId: "m1", name: "Lara Villanueva", email: "retaso@stylesync.test", joined: "2023-03-10" },
+  { id: "c2", makerId: "m2", name: "Carlo Ignacio", email: "kalye@stylesync.test", joined: "2022-11-02" },
+  { id: "c3", makerId: "m3", name: "Mara Gonzales", email: "puntada@stylesync.test", joined: "2024-01-18" },
+  { id: "c4", makerId: "m4", name: "Jules Fernandez", email: "sulat@stylesync.test", joined: "2023-05-27" },
+  { id: "c5", makerId: "m5", name: "Tessa Alvarez", email: "tela@stylesync.test", joined: "2021-09-09" },
+  { id: "c6", makerId: "m6", name: "Nico Bautista", email: "baybay@stylesync.test", joined: "2024-04-04" }
+];
+const DEMO_LOGINS = [
+  { email: "crystal@stylesync.test", label: "Shopper", who: "Crystal Dela Cruz" },
+  { email: "puntada@stylesync.test", label: "Creator", who: "Puntada Crochet" }
+];
 
 // ---------- Dates ----------
 function nextDateForDay(day) {
@@ -107,20 +173,31 @@ function fmtDay(iso) {
   const d = parseISO(iso);
   return `${DAY[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}`;
 }
+function fmtMonth(iso) {
+  const d = parseISO(iso);
+  return `${MON[d.getMonth()]} ${d.getFullYear()}`;
+}
 
 // ---------- State ----------
 function defaultState() {
   const p1 = isoDate(nextDateForDay(5));
   const p4 = isoDate(nextDateForDay(0));
+  const accounts = [
+    ...SEED_SHOPPERS.map((s) => ({ ...s, role: "shopper", pw: hashPw(s.email, DEMO_PW), sample: true })),
+    ...SEED_CREATORS.map((c) => ({ ...c, role: "creator", pw: hashPw(c.email, DEMO_PW), sample: true }))
+  ];
   return {
-    role: null,
+    session: null,
+    accounts,
+    makers: MAKERS.map((m) => ({ ...m, verified: true })),
+    items: JSON.parse(JSON.stringify(ITEMS)),
     reservations: [
-      { code: "SS-4821", itemId: "i31", makerId: "m3", size: "S", popupId: "p1", name: "Ana R.", status: "reserved", date: p1, demo: true },
-      { code: "SS-3307", itemId: "i32", makerId: "m3", size: "One size", popupId: "p4", name: "Joy M.", status: "picked", date: p4, demo: true }
+      { code: "SS-4821", itemId: "i31", makerId: "m3", size: "S", popupId: "p1", shopperId: "s2", name: "Ana Reyes", status: "reserved", date: p1 },
+      { code: "SS-3307", itemId: "i32", makerId: "m3", size: "One size", popupId: "p4", shopperId: "s3", name: "Joy Mendoza", status: "picked", date: p4 },
+      { code: "SS-5190", itemId: "i33", makerId: "m3", size: "One size", popupId: "p4", shopperId: "s5", name: "Rhea Lim", status: "picked", date: p4 },
+      { code: "SS-2648", itemId: "i41", makerId: "m4", size: "M", popupId: "p2", shopperId: "s1", name: "Crystal Dela Cruz", status: "picked", date: isoDate(nextDateForDay(6)) }
     ],
-    follows: ["m4"],
     creatorPopups: [],
-    pro: false,
     inventory: {}
   };
 }
@@ -131,25 +208,45 @@ function persist() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) { /* storage unavailable: keep in memory */ }
 }
 
+// ---------- Accounts ----------
+const account = (id) => data.accounts.find((a) => a.id === id);
+const me = () => (data.session ? account(data.session) : null);
+const role = () => (me() ? me().role : "guest");
+const myMakerId = () => (me() && me().role === "creator" ? me().makerId : null);
+const followsOf = (acc) => (acc && acc.follows) || {};
+function followersOf(makerId) {
+  return data.accounts
+    .filter((a) => a.role === "shopper" && followsOf(a)[makerId])
+    .sort((a, b) => followsOf(b)[makerId].localeCompare(followsOf(a)[makerId]));
+}
+function homeView() {
+  return role() === "creator" ? "creator-home" : role() === "shopper" ? "explore" : "welcome";
+}
+
 // UI-only state (not saved)
 const ui = {
-  view: data.role === "creator" ? "creator-home" : data.role === "shopper" ? "explore" : "welcome",
+  view: homeView(),
   params: {},
   history: [],
   style: "All",
   sort: "distance",
   activePin: null,
-  sheet: null, // { makerId, itemId, size, popupId, name }
-  toast: null
+  sheet: null, // { makerId, itemId, size, popupId }
+  toast: null,
+  form: {}, // values kept when a form re-renders with an error
+  error: null
 };
 
 // ---------- Helpers ----------
 const $app = document.getElementById("app");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const peso = (n) => "₱" + Number(n).toLocaleString("en-PH");
-const maker = (id) => MAKERS.find((m) => m.id === id);
-const item = (makerId, itemId) => (ITEMS[makerId] || []).find((i) => i.id === itemId);
-const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+const maker = (id) => data.makers.find((m) => m.id === id);
+const itemsOf = (makerId) => data.items[makerId] || [];
+const item = (makerId, itemId) => itemsOf(makerId).find((i) => i.id === itemId);
+const initials = (name) => name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+const isPro = (m) => !!(m && m.pro);
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 
 function km(a, b) {
   const R = 6371, toRad = (x) => (x * Math.PI) / 180;
@@ -161,10 +258,17 @@ function stockOf(it) {
   return data.inventory[it.id] != null ? data.inventory[it.id] : it.stock;
 }
 
-function allPopups() {
+// Every pop-up, including unverified makers' (used for the creator's own dashboard)
+function everyPopup() {
   const seeded = SEED_POPUPS.map((p) => ({ ...p, date: isoDate(nextDateForDay(p.day)) }));
   const mine = data.creatorPopups.map((p) => ({ ...p, isNew: true }));
   return [...seeded, ...mine].map((p) => ({ ...p, distance: km(USER_LOC, VENUES[p.venue]) }));
+}
+// What shoppers see: only pop-ups with at least one verified maker, listing verified makers only
+function allPopups() {
+  return everyPopup()
+    .map((p) => ({ ...p, makers: p.makers.filter((id) => maker(id) && maker(id).verified) }))
+    .filter((p) => p.makers.length);
 }
 function rankedPopups() {
   let list = allPopups();
@@ -173,8 +277,10 @@ function rankedPopups() {
   list.sort(ui.sort === "distance" ? (a, b) => a.distance - b.distance || byDate(a, b) : (a, b) => byDate(a, b) || a.distance - b.distance);
   return list;
 }
-function popupsForMaker(id) {
-  return allPopups().filter((p) => p.makers.includes(id)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+function popupsForMaker(id, includeHidden = false) {
+  return (includeHidden ? everyPopup() : allPopups())
+    .filter((p) => p.makers.includes(id))
+    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
 }
 
 function go(view, params = {}) {
@@ -182,19 +288,22 @@ function go(view, params = {}) {
   ui.view = view;
   ui.params = params;
   ui.sheet = null;
+  ui.error = null;
   render(true);
 }
 function back() {
   const prev = ui.history.pop();
   if (prev) { ui.view = prev.view; ui.params = prev.params; }
-  else ui.view = data.role === "creator" ? "creator-home" : "explore";
+  else ui.view = homeView();
+  ui.error = null;
   render(true);
 }
-function tab(view) {
+function tab(view, params = {}) {
   ui.history = [];
   ui.view = view;
-  ui.params = {};
+  ui.params = params;
   ui.sheet = null;
+  ui.error = null;
   render(true);
 }
 function toast(msg) {
@@ -203,8 +312,13 @@ function toast(msg) {
   clearTimeout(toast.t);
   toast.t = setTimeout(() => { ui.toast = null; render(); }, 2400);
 }
-
-// ---------- Art ----------
+// Guests can browse, but following and reserving need an account
+function requireShopper(reason) {
+  if (role() === "shopper") return true;
+  if (role() === "creator") { toast("Log in with a shopper account to " + reason); return false; }
+  go("login", { reason: "Log in or sign up to " + reason + "." });
+  return false;
+}
 function garment(type, color) {
   const c = color, s = "rgba(255,255,255,0.55)";
   const shapes = {
@@ -282,23 +396,46 @@ function mapSVG(popups) {
   </svg>`;
 }
 
+
+function personColor(acc) {
+  if (acc.color) return acc.color;
+  const m = acc.makerId && maker(acc.makerId);
+  return m ? m.color : COLORS[acc.name.length % COLORS.length];
+}
+function personAvatar(acc, cls = "") {
+  return `<div class="avatar round ${cls}" style="background:${personColor(acc)}">${esc(initials(acc.name))}</div>`;
+}
+function avatarStack(accs) {
+  return `<span class="avatar-stack">${accs.slice(0, 4).map((a) => `<span style="background:${personColor(a)}">${esc(initials(a.name))}</span>`).join("")}</span>`;
+}
+
 // ---------- Views ----------
 function topbar(title, opts = {}) {
   const left = opts.back
     ? `<button class="icon-btn" data-action="back" aria-label="Back">←</button>`
     : `<a href="../" class="logo-link" title="Go to the StyleSync website" aria-label="Go to the StyleSync website"><img src="Assets/STYLESYNCLOGO.png" alt="" class="mini-logo" /></a>`;
-  return `<header class="topbar">${left}<h2>${title}${opts.sub ? `<span class="sub">${opts.sub}</span>` : ""}</h2><span class="demo-pill">Demo</span></header>`;
+  const u = me();
+  const right = u
+    ? `<button class="me-btn" data-action="tab" data-view="profile" aria-label="My profile">${personAvatar(u, "xs")}</button>`
+    : `<span class="demo-pill">Demo</span>`;
+  return `<header class="topbar">${left}<h2>${title}${opts.sub ? `<span class="sub">${opts.sub}</span>` : ""}</h2>${right}</header>`;
 }
 
 function tabbar() {
-  const myRes = data.reservations.filter((r) => !r.demo && r.status === "reserved").length;
-  const creatorPending = data.reservations.filter((r) => r.makerId === CREATOR_ID && r.status === "reserved").length;
-  const tabs = data.role === "creator"
-    ? [["creator-home", "▦", "Dashboard", creatorPending], ["creator-new", "＋", "New pop-up", 0], ["creator-pro", "★", "Pro", 0], ["switch", "⇄", "Shopper view", 0]]
-    : [["explore", "◎", "Explore", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes], ["switch", "⇄", "Creator view", 0]];
-  const current = ["popup", "maker"].includes(ui.view) ? (data.role === "creator" ? "" : "explore") : ui.view;
+  const r = role();
+  const u = me();
+  const myRes = u ? data.reservations.filter((x) => x.shopperId === u.id && x.status === "reserved").length : 0;
+  const creatorPending = r === "creator" ? data.reservations.filter((x) => x.makerId === myMakerId() && x.status === "reserved").length : 0;
+  const tabs = r === "creator"
+    ? [["creator-home", "▦", "Dashboard", creatorPending], ["creator-new", "＋", "New pop-up", 0], ["creator-pro", "★", "Pro", 0], ["profile", "☺", "Profile", 0]]
+    : r === "shopper"
+      ? [["explore", "◎", "Explore", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes], ["profile", "☺", "Profile", 0]]
+      : [["explore", "◎", "Explore", 0], ["login", "→", "Log in", 0], ["signup", "＋", "Sign up", 0]];
+  const map = { popup: "explore", maker: "explore", followers: r === "creator" ? "creator-home" : "explore", user: r === "creator" ? "creator-home" : "explore",
+    "edit-profile": "profile", "creator-item": "creator-pro", reserved: "reservations" };
+  const current = map[ui.view] || ui.view;
   return `<nav class="tabbar" aria-label="App sections">${tabs.map(([v, i, l, c]) =>
-    `<button class="tab ${current === v ? "active" : ""}" data-action="${v === "switch" ? "switch-role" : "tab"}" data-view="${v}">
+    `<button class="tab ${current === v ? "active" : ""}" data-action="tab" data-view="${v}">
       <span class="ti" aria-hidden="true">${i}</span>${l}${c ? `<span class="count">${c}</span>` : ""}</button>`).join("")}</nav>`;
 }
 
@@ -310,20 +447,236 @@ function viewWelcome() {
       <p>Find Zamboanga's local clothing makers and their pop-ups near you, ranked by distance, not ad spend.</p>
     </div>
     <div class="welcome-body">
-      <button class="role-card" data-action="role" data-role="shopper">
-        <span class="ri" aria-hidden="true">🛍️</span>
-        <span><strong>I'm a shopper</strong><span>Find this week's pop-ups and reserve local pieces.</span></span>
-      </button>
-      <button class="role-card" data-action="role" data-role="creator">
-        <span class="ri" aria-hidden="true">🧵</span>
-        <span><strong>I'm a creator</strong><span>Put your pop-up on the map and manage reservations.</span></span>
-      </button>
+      <button class="btn btn-primary btn-block" data-action="go" data-view="signup">Create an account</button>
+      <button class="btn btn-outline btn-block" data-action="go" data-view="login">Log in</button>
+      <button class="link-btn center" data-action="tab" data-view="explore">Browse pop-ups as a guest</button>
       <p class="fine">Prototype with sample data. Free for shoppers.</p>
       <a class="site-link" href="../">ⓘ About StyleSync: visit our website</a>
     </div>
   </div>`;
 }
 
+// ----- Auth -----
+function errorBox() {
+  return ui.error ? `<div class="form-error" role="alert">${esc(ui.error)}</div>` : "";
+}
+function viewLogin() {
+  const f = ui.form;
+  return `${topbar("Log in", { back: true })}
+  <main class="screen">
+    <div class="auth-head"><h1>Welcome back</h1><p>${esc(ui.params.reason || "Log in to follow makers, reserve pieces and manage your shop.")}</p></div>
+    ${errorBox()}
+    <form id="loginForm" novalidate>
+      <div class="field"><label for="liEmail">Email</label><input id="liEmail" name="email" type="email" autocomplete="email" value="${esc(f.email || "")}" required /></div>
+      <div class="field"><label for="liPw">Password</label>
+        <div class="pw-wrap"><input id="liPw" name="password" type="password" autocomplete="current-password" value="${esc(f.password || "")}" required />
+        <button type="button" class="pw-toggle" data-action="toggle-pw" data-for="liPw">Show</button></div></div>
+      <button class="btn btn-primary btn-block" type="submit">Log in</button>
+    </form>
+    <p class="switch-auth">New to StyleSync? <button class="link-btn" data-action="go-replace" data-view="signup">Create an account</button></p>
+    <div class="demo-box">
+      <strong>Demo accounts</strong>
+      <span>Tap one to log in. Password for every sample account: <code>${DEMO_PW}</code></span>
+      ${DEMO_LOGINS.map((d) => `<button class="demo-login" data-action="demo-login" data-email="${d.email}">
+        <span class="badge ${d.label === "Creator" ? "badge-pro" : "badge-soft"}">${d.label}</span><span><strong>${esc(d.who)}</strong><small>${d.email}</small></span><span class="chev">›</span></button>`).join("")}
+    </div>
+  </main>`;
+}
+
+function viewSignup() {
+  const r = ui.params.role;
+  if (!r) {
+    return `${topbar("Create an account", { back: true })}
+    <main class="screen">
+      <div class="auth-head"><h1>How will you use StyleSync?</h1><p>You can't change this later, so pick the one that fits you.</p></div>
+      <div class="role-list">
+        <button class="role-card" data-action="signup-role" data-role="shopper">
+          <span class="ri" aria-hidden="true">🛍️</span>
+          <span><strong>I'm a shopper</strong><span>Find this week's pop-ups, follow makers and reserve local pieces. Always free.</span></span>
+        </button>
+        <button class="role-card" data-action="signup-role" data-role="creator">
+          <span class="ri" aria-hidden="true">🧵</span>
+          <span><strong>I'm a creator</strong><span>I make my own clothes. Put my pop-ups on the map and manage reservations.</span></span>
+        </button>
+      </div>
+      <p class="switch-auth">Already have an account? <button class="link-btn" data-action="go-replace" data-view="login">Log in</button></p>
+    </main>`;
+  }
+  const f = ui.form;
+  const styles = f.styles || [];
+  const creator = r === "creator";
+  return `${topbar(creator ? "Creator sign-up" : "Shopper sign-up", { back: true })}
+  <main class="screen">
+    <div class="auth-head"><h1>${creator ? "Set up your shop" : "Create your account"}</h1>
+      <p>${creator ? "Basic is free: a verified profile, pop-up listings and reservations." : "Free forever. Follow makers and reserve pieces for pickup."}</p></div>
+    ${errorBox()}
+    <form id="signupForm" novalidate>
+      <div class="field"><label for="suName">Your full name</label><input id="suName" name="name" autocomplete="name" maxlength="40" value="${esc(f.name || "")}" required /></div>
+      ${creator ? `
+      <div class="field"><label for="suShop">Shop or brand name</label><input id="suShop" name="shop" maxlength="30" placeholder="e.g. Hilo Handmade" value="${esc(f.shop || "")}" required /></div>
+      <div class="field"><label for="suStyle">Main style</label><select id="suStyle" name="style">
+        ${STYLES.slice(1).map((s) => `<option ${f.style === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+      <div class="field"><label for="suBio">About your work <span class="opt">(optional)</span></label><textarea id="suBio" name="bio" rows="2" maxlength="140" placeholder="What do you make, and how?">${esc(f.bio || "")}</textarea></div>` : ""}
+      <div class="field"><label for="suArea">Area in Zamboanga City</label><select id="suArea" name="area">
+        ${AREAS.map((a) => `<option ${f.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+      ${creator ? "" : `<div class="field"><span class="lbl">Styles you like <span class="opt">(optional)</span></span><div class="chips wrap">
+        ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      <div class="field"><label for="suEmail">Email</label><input id="suEmail" name="email" type="email" autocomplete="email" value="${esc(f.email || "")}" required /></div>
+      <div class="field"><label for="suPw">Password</label>
+        <div class="pw-wrap"><input id="suPw" name="password" type="password" autocomplete="new-password" minlength="8" value="${esc(f.password || "")}" required />
+        <button type="button" class="pw-toggle" data-action="toggle-pw" data-for="suPw">Show</button></div>
+        <small class="hint">At least 8 characters, with a letter and a number.</small></div>
+      <div class="field"><label for="suPw2">Confirm password</label><input id="suPw2" name="password2" type="password" autocomplete="new-password" value="${esc(f.password2 || "")}" required /></div>
+      ${creator ? `<label class="check-row"><input type="checkbox" name="maker" ${f.maker ? "checked" : ""}/> <span>I make or upcycle the pieces I sell myself. I don't resell mass-produced items.</span></label>` : ""}
+      <label class="check-row"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""}/> <span>I agree that this demo saves my account only in this browser.</span></label>
+      <button class="btn btn-primary btn-block" type="submit">${creator ? "Create my shop" : "Create my account"}</button>
+    </form>
+    ${creator ? `<p class="note-sm">New creators are verified by the StyleSync team before their pop-ups appear on the shopper map.</p>` : ""}
+  </main>`;
+}
+
+// ----- Profiles -----
+function profileStats(pairs) {
+  return `<div class="stats">${pairs.map(([n, l, action]) => action
+    ? `<button class="stat stat-btn" ${action}><strong>${n}</strong><span>${l}</span></button>`
+    : `<div class="stat"><strong>${n}</strong><span>${l}</span></div>`).join("")}</div>`;
+}
+function followedMakersList(acc) {
+  const ids = Object.keys(followsOf(acc)).filter((id) => maker(id));
+  return ids.length
+    ? ids.map((id) => { const m = maker(id); return `<button class="maker-row" data-action="open-maker" data-id="${m.id}">${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)} · following since ${fmtMonth(followsOf(acc)[id])}</span></div><span class="chev">›</span></button>`; }).join("")
+    : `<p class="empty">Not following any makers yet.</p>`;
+}
+
+function viewProfile() {
+  const u = me();
+  if (!u) return viewLogin();
+  if (u.role === "creator") return viewCreatorProfile(u);
+  const mine = data.reservations.filter((r) => r.shopperId === u.id);
+  return `${topbar("My profile")}
+  <main class="screen no-pad">
+    <div class="profile-band">
+      ${personAvatar(u, "xl")}
+      <div><span class="badge">Shopper</span><h1>${esc(u.name)}</h1><p>📍 ${esc(u.area)}, Zamboanga City · Joined ${fmtMonth(u.joined)}</p></div>
+    </div>
+    <div class="pad">
+      <p class="bio">${u.bio ? esc(u.bio) : `<span class="muted">No bio yet. Tell makers what you like.</span>`}</p>
+      ${u.styles && u.styles.length ? `<div class="chips wrap tags">${u.styles.map((s) => `<span class="chip on">${esc(s)}</span>`).join("")}</div>` : ""}
+      ${profileStats([[Object.keys(followsOf(u)).length, "Following", `data-action="tab" data-view="following"`], [mine.filter((r) => r.status === "reserved").length, "Reserved", `data-action="tab" data-view="reservations"`], [mine.filter((r) => r.status === "picked").length, "Picked up"]])}
+      <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit profile</button>
+      <div class="section-title" style="margin-top:1.2rem"><h3>Makers you follow</h3><span>Visible to those makers</span></div>
+      ${followedMakersList(u)}
+      <div class="section-title" style="margin-top:1rem"><h3>Account</h3></div>
+      <div class="info-grid">
+        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email</small></div></div>
+        <div class="info-row"><span class="ii">🔒</span><div><strong>Profile visibility</strong><small>Makers you follow can see your name, area, bio and styles. Never your email.</small></div></div>
+      </div>
+      <button class="btn btn-outline btn-block logout" data-action="logout">Log out</button>
+    </div>
+  </main>`;
+}
+
+function viewCreatorProfile(u) {
+  const m = maker(u.makerId);
+  const fs = followersOf(m.id);
+  return `${topbar("My profile")}
+  <main class="screen no-pad">
+    <div class="profile-band">
+      ${avatar(m, "xl")}
+      <div><span class="badge">${m.verified ? "✓ Verified creator" : "⏳ Verification pending"}</span>${isPro(m) ? ` <span class="badge badge-pro">PRO</span>` : ""}
+        <h1>${esc(m.name)}</h1><p>Run by ${esc(u.name)} · ${esc(m.style)} · ${esc(m.area)}</p></div>
+    </div>
+    <div class="pad">
+      <p class="bio">${m.bio ? esc(m.bio) : `<span class="muted">No shop description yet.</span>`}</p>
+      ${profileStats([[fs.length, "Followers", `data-action="open-followers" data-id="${m.id}"`], [itemsOf(m.id).length, "Pieces"], [popupsForMaker(m.id, true).length, "Pop-ups"]])}
+      <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit shop profile</button>
+      ${m.verified ? `<button class="btn btn-outline btn-block" style="margin-top:0.5rem" data-action="preview-shop" data-id="${m.id}">👁 See my shop as shoppers do</button>` : ""}
+      <div class="section-title" style="margin-top:1.2rem"><h3>Followers</h3><button class="link-btn sm" data-action="open-followers" data-id="${m.id}">See all</button></div>
+      ${fs.length ? fs.slice(0, 3).map(followerRow(m.id)).join("") : `<p class="empty">No followers yet. Share your shop at your next pop-up.</p>`}
+      <div class="section-title" style="margin-top:1rem"><h3>Account</h3></div>
+      <div class="info-grid">
+        <div class="info-row"><span class="ii">👤</span><div><strong>${esc(u.name)}</strong><small>Account holder · joined ${fmtMonth(u.joined)}</small></div></div>
+        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email</small></div></div>
+      </div>
+      <button class="btn btn-outline btn-block logout" data-action="logout">Log out</button>
+    </div>
+  </main>`;
+}
+
+function viewEditProfile() {
+  const u = me();
+  if (!u) return viewLogin();
+  const creator = u.role === "creator";
+  const m = creator ? maker(u.makerId) : null;
+  const f = ui.form;
+  const styles = f.styles || u.styles || [];
+  const val = (k, fallback) => esc(f[k] != null ? f[k] : fallback || "");
+  return `${topbar(creator ? "Edit shop profile" : "Edit profile", { back: true })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="editForm" novalidate>
+      <div class="field"><label for="edName">Your full name</label><input id="edName" name="name" maxlength="40" value="${val("name", u.name)}" required /></div>
+      ${creator ? `
+      <div class="field"><label for="edShop">Shop or brand name</label><input id="edShop" name="shop" maxlength="30" value="${val("shop", m.name)}" required /></div>
+      <div class="field"><label for="edStyle">Main style</label><select id="edStyle" name="style">
+        ${STYLES.slice(1).map((s) => `<option ${(f.style || m.style) === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="edArea">Area in Zamboanga City</label><select id="edArea" name="area">
+        ${AREAS.map((a) => `<option ${(f.area || (creator ? m.area : u.area)) === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+      <div class="field"><label for="edBio">${creator ? "About your work" : "Bio"}</label><textarea id="edBio" name="bio" rows="3" maxlength="140">${val("bio", creator ? m.bio : u.bio)}</textarea></div>
+      ${creator ? "" : `<div class="field"><span class="lbl">Styles you like</span><div class="chips wrap">
+        ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      <button class="btn btn-primary btn-block" type="submit">Save changes</button>
+    </form>
+  </main>`;
+}
+
+const followerRow = (makerId) => (a) => `<button class="maker-row" data-action="open-user" data-id="${a.id}">${personAvatar(a)}
+  <div class="body"><strong>${esc(a.name)}</strong><span>${esc(a.area)} · following since ${fmtMonth(followsOf(a)[makerId])}</span></div>
+  ${a.styles && a.styles[0] ? `<span class="badge badge-soft">${esc(a.styles[0])}</span>` : ""}<span class="chev">›</span></button>`;
+
+function viewFollowers() {
+  const m = maker(ui.params.id);
+  if (!m) return viewExplore();
+  const fs = followersOf(m.id);
+  const own = m.id === myMakerId();
+  const styleCount = {};
+  fs.forEach((a) => (a.styles || []).forEach((s) => { styleCount[s] = (styleCount[s] || 0) + 1; }));
+  const top = Object.entries(styleCount).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return `${topbar("Followers", { back: true, sub: esc(m.name) })}
+  <main class="screen">
+    <div class="followers-head">${avatar(m)}<div><strong>${fs.length} ${fs.length === 1 ? "follower" : "followers"}</strong><span>${own ? "Shoppers who get an alert when you post a pop-up" : `Shoppers following ${esc(m.name)}`}</span></div></div>
+    ${own && top.length ? `<div class="insight"><strong>What your followers like</strong>${top.map(([s, n]) => `<span>${esc(s)} <b>${n}</b></span>`).join("")}</div>` : ""}
+    ${fs.length ? fs.map(followerRow(m.id)).join("") : `<div class="empty"><span class="ei">♥</span>No followers yet.</div>`}
+  </main>`;
+}
+
+function viewUser() {
+  const a = account(ui.params.id);
+  if (!a || a.role !== "shopper") return viewExplore();
+  const mid = myMakerId();
+  const withMe = mid ? data.reservations.filter((r) => r.shopperId === a.id && r.makerId === mid) : [];
+  const followsMe = mid && followsOf(a)[mid];
+  const picked = data.reservations.filter((r) => r.shopperId === a.id && r.status === "picked").length;
+  return `${topbar("Profile", { back: true })}
+  <main class="screen no-pad">
+    <div class="profile-band">
+      ${personAvatar(a, "xl")}
+      <div><span class="badge">Shopper</span><h1>${esc(a.name)}</h1><p>📍 ${esc(a.area)}, Zamboanga City · Joined ${fmtMonth(a.joined)}</p></div>
+    </div>
+    <div class="pad">
+      ${followsMe ? `<div class="follows-you">♥ Follows ${esc(maker(mid).name)} since ${fmtDay(followsOf(a)[mid])}</div>` : ""}
+      <p class="bio">${a.bio ? esc(a.bio) : `<span class="muted">No bio yet.</span>`}</p>
+      ${a.styles && a.styles.length ? `<div class="chips wrap tags">${a.styles.map((s) => `<span class="chip on">${esc(s)}</span>`).join("")}</div>` : ""}
+      ${profileStats([[Object.keys(followsOf(a)).length, "Following"], [picked, "Pieces picked up"], [mid ? withMe.length : fmtMonth(a.joined).split(" ")[1], mid ? "Reservations with you" : "Member since"]])}
+      ${mid && withMe.length ? `<div class="section-title"><h3>Reservations with your shop</h3><span>${withMe.length}</span></div>${withMe.slice().reverse().map((r) => resCard(r, true, true)).join("")}` : ""}
+      <div class="section-title" style="margin-top:0.6rem"><h3>Makers ${esc(a.name.split(" ")[0])} follows</h3><span>${Object.keys(followsOf(a)).length}</span></div>
+      ${followedMakersList(a)}
+      <p class="note-sm">Emails and reservation details with other shops are never shown on profiles.</p>
+    </div>
+  </main>`;
+}
+
+// ----- Shopper side -----
 function popupCard(p, rank) {
   const d = parseISO(p.date);
   const v = VENUES[p.venue];
@@ -334,17 +687,21 @@ function popupCard(p, rank) {
       <div class="meta">${esc(v.name)} · ${fmtTime(p.start)}–${fmtTime(p.end)}</div>
       <div class="row">
         ${p.isNew ? `<span class="badge badge-new">NEW</span>` : ""}
-        ${p.makers.slice(0, 3).map((id) => `<span class="badge badge-soft">${esc(maker(id).style)}</span>`).join("")}
+        ${p.hidden ? `<span class="badge badge-wait">Hidden until verified</span>` : ""}
+        ${p.makers.filter(maker).slice(0, 3).map((id) => `<span class="badge badge-soft">${esc(maker(id).style)}</span>`).join("")}
       </div>
     </div>
-    <div style="text-align:right"><div class="dist">${p.distance.toFixed(1)} km</div><div class="rank">#${rank}</div></div>
+    <div style="text-align:right"><div class="dist">${p.distance.toFixed(1)} km</div>${rank ? `<div class="rank">#${rank}</div>` : ""}</div>
   </button>`;
 }
 
 function viewExplore() {
   const list = rankedPopups();
-  return `${topbar("This week near you", { sub: `${list.length} pop-ups · Zamboanga City` })}
+  const u = me();
+  return `${topbar(u && u.role === "shopper" ? `Hi, ${esc(u.name.split(" ")[0])}` : "This week near you", { sub: `${list.length} pop-ups this week · Zamboanga City` })}
   <main class="screen">
+    ${role() === "guest" ? `<div class="guest-banner"><span>Browsing as a guest.</span><button class="link-btn" data-action="go" data-view="signup">Sign up</button> to follow and reserve.</div>` : ""}
+    ${role() === "creator" ? `<div class="guest-banner"><span>Shopper preview of the map.</span><button class="link-btn" data-action="tab" data-view="creator-home">Back to dashboard</button></div>` : ""}
     <div class="loc-row">📍 Showing distance from <strong>${esc(USER_LOC.name)}</strong></div>
     <div class="map-wrap">${mapSVG(list)}<span class="map-caption">Stylized map · approximate locations</span></div>
     <div class="chips" role="group" aria-label="Filter by style">
@@ -363,10 +720,11 @@ function viewExplore() {
 }
 
 function viewPopup() {
-  const p = allPopups().find((x) => x.id === ui.params.id);
+  const p = allPopups().find((x) => x.id === ui.params.id) || everyPopup().find((x) => x.id === ui.params.id);
   if (!p) return viewExplore();
   const v = VENUES[p.venue];
   const maps = `https://www.google.com/maps/dir/?api=1&destination=${v.lat},${v.lng}`;
+  const ms = p.makers.map(maker).filter((m) => m && (m.verified || m.id === myMakerId()));
   return `${topbar("Pop-up", { back: true })}
   <main class="screen no-pad">
     <div class="hero-band">
@@ -381,10 +739,10 @@ function viewPopup() {
       </div>
       <p class="safety">🛡️ StyleSync only maps public venues and meetup points, never a creator's home address.</p>
       <a class="btn btn-outline btn-block" href="${maps}" target="_blank" rel="noopener">🧭 Get directions</a>
-      <div class="section-title" style="margin-top:1.2rem"><h3>Makers at this pop-up</h3><span>${p.makers.length} verified</span></div>
-      ${p.makers.map((id) => { const m = maker(id); return `<button class="maker-row" data-action="open-maker" data-id="${m.id}">
-        ${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)} · ${ITEMS[m.id].length} pieces</span></div>
-        <span class="badge badge-verified">✓ Verified</span><span class="chev">›</span></button>`; }).join("")}
+      <div class="section-title" style="margin-top:1.2rem"><h3>Makers at this pop-up</h3><span>${ms.filter((m) => m.verified).length} verified</span></div>
+      ${ms.map((m) => `<button class="maker-row" data-action="open-maker" data-id="${m.id}">
+        ${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)} · ${itemsOf(m.id).length} pieces</span></div>
+        ${m.verified ? `<span class="badge badge-verified">✓ Verified</span>` : `<span class="badge badge-wait">Pending</span>`}<span class="chev">›</span></button>`).join("")}
     </div>
   </main>`;
 }
@@ -392,31 +750,35 @@ function viewPopup() {
 function viewMaker() {
   const m = maker(ui.params.id);
   if (!m) return viewExplore();
-  const following = data.follows.includes(m.id);
-  const ups = popupsForMaker(m.id);
+  const u = me();
+  const following = !!(u && followsOf(u)[m.id]);
+  const ups = popupsForMaker(m.id, m.id === myMakerId());
+  const fs = followersOf(m.id);
+  const own = m.id === myMakerId();
   return `${topbar(esc(m.name), { back: true })}
   <main class="screen no-pad">
     <div class="hero-band">
       <div class="maker-head">${avatar(m, "lg")}<div>
-        <span class="badge">✓ Verified local maker</span>${m.pro || (m.id === CREATOR_ID && data.pro) ? ` <span class="badge badge-pro">PRO</span>` : ""}
+        <span class="badge">${m.verified ? "✓ Verified local maker" : "⏳ Verification pending"}</span>${isPro(m) ? ` <span class="badge badge-pro">PRO</span>` : ""}
         <h1 style="margin-bottom:0.1rem">${esc(m.name)}</h1>
         <p>${esc(m.style)} · ${esc(m.area)}, Zamboanga City</p>
       </div></div>
-      <p style="margin-top:0.8rem">${esc(m.bio)}</p>
-      <div class="follow-row">
+      <p style="margin-top:0.8rem">${esc(m.bio || "")}</p>
+      <button class="followers-link" data-action="open-followers" data-id="${m.id}">${fs.length ? avatarStack(fs) : ""}<span><strong>${fs.length}</strong> ${fs.length === 1 ? "follower" : "followers"} ›</span></button>
+      ${own ? `<div class="follow-row"><button class="btn btn-light" data-action="tab" data-view="creator-home">This is your shop · Dashboard</button></div>` : `<div class="follow-row">
         <button class="btn ${following ? "btn-ghost" : "btn-light"}" data-action="follow" data-id="${m.id}">${following ? "✓ Following" : "♥ Follow for pop-up alerts"}</button>
-      </div>
+      </div>`}
     </div>
     <div class="pad">
       <div class="section-title"><h3>Next pop-ups</h3><span>${ups.length}</span></div>
       ${ups.map((p, i) => popupCard(p, i + 1)).join("") || `<p class="empty">No pop-ups scheduled this week.</p>`}
-      <div class="section-title" style="margin-top:0.8rem"><h3>Pieces</h3><span>Tap to reserve</span></div>
-      <div class="item-grid">
-        ${ITEMS[m.id].map((it) => { const st = stockOf(it); return `<button class="item-card" data-action="open-item" data-maker="${m.id}" data-item="${it.id}" ${st <= 0 ? "disabled" : ""}>
+      <div class="section-title" style="margin-top:0.8rem"><h3>Pieces</h3><span>${own ? "Your catalog" : "Tap to reserve"}</span></div>
+      ${itemsOf(m.id).length ? `<div class="item-grid">
+        ${itemsOf(m.id).map((it) => { const st = stockOf(it); return `<button class="item-card" data-action="open-item" data-maker="${m.id}" data-item="${it.id}" ${st <= 0 || own ? "disabled" : ""}>
           <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
           <div class="ib"><strong>${esc(it.name)}</strong><span class="price">${peso(it.price)}</span><div class="stock">${st > 0 ? `${st} left` : "Sold out"}</div></div>
         </button>`; }).join("")}
-      </div>
+      </div>` : `<p class="empty">No pieces listed yet.</p>`}
     </div>
   </main>`;
 }
@@ -427,7 +789,7 @@ function sheetReserve() {
   const ups = popupsForMaker(m.id);
   if (!s.popupId && ups.length) s.popupId = ups[0].id;
   if (!s.size && it.sizes.length === 1) s.size = it.sizes[0];
-  const ready = s.size && s.popupId && s.name && s.name.trim().length > 1;
+  const ready = s.size && s.popupId;
   return `<div class="sheet-backdrop" data-action="close-sheet">
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Reserve ${esc(it.name)}" data-stop>
       <div class="grab"></div>
@@ -444,8 +806,7 @@ function sheetReserve() {
           <span><strong>${esc(p.title)}</strong><small>${fmtDay(p.date)} · ${fmtTime(p.start)} · ${esc(VENUES[p.venue].name)}</small></span></label>`).join("")
           : `<p class="empty">This maker has no pop-up scheduled this week.</p>`}
       </div>
-      <div class="field"><label for="resName">Your name</label>
-        <input id="resName" data-action="res-name" value="${esc(s.name || "")}" placeholder="So the maker knows it's you" autocomplete="name" /></div>
+      <div class="reserve-as">${personAvatar(me(), "xs")}<span>Reserving as <strong>${esc(me().name)}</strong></span></div>
       <p class="pay-note">💳 No payment now. Pay the maker at the pop-up by GCash or cash when you pick it up. Reservations are held until the pop-up ends.</p>
       <button class="btn btn-primary btn-block" data-action="confirm-reserve" ${ready ? "" : "disabled"}>Reserve for pickup</button>
     </div>
@@ -455,7 +816,7 @@ function sheetReserve() {
 function viewReserved() {
   const r = data.reservations.find((x) => x.code === ui.params.code);
   if (!r) return viewExplore();
-  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = allPopups().find((x) => x.id === r.popupId);
+  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = everyPopup().find((x) => x.id === r.popupId);
   return `${topbar("Reserved", { back: true })}
   <main class="screen">
     <div class="confirm">
@@ -465,26 +826,33 @@ function viewReserved() {
       <div class="code">${r.code}</div>
       <p>Show this code at <strong>${esc(p ? p.title : "the pop-up")}</strong>${p ? `, ${fmtDay(p.date)} from ${fmtTime(p.start)} at ${esc(VENUES[p.venue].name)}` : ""}. Pay ${peso(it.price)} by GCash or cash when you pick it up.</p>
       <button class="btn btn-primary btn-block" data-action="tab" data-view="reservations">See my reservations</button>
-      <p class="note-sm">Tip: switch to the Creator view to see this reservation arrive on the maker's side.</p>
+      <p class="note-sm">Tip: log out and log in as the creator (${m.id === "m3" ? "Puntada Crochet" : esc(m.name)}) to see this reservation arrive on their dashboard.</p>
     </div>
   </main>`;
 }
 
-function resCard(r, forCreator) {
-  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = allPopups().find((x) => x.id === r.popupId);
+function resCard(r, forCreator, compact) {
+  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = everyPopup().find((x) => x.id === r.popupId);
+  if (!m || !it) return "";
+  const buyer = account(r.shopperId);
+  const who = forCreator
+    ? (buyer && !compact ? `Reserved by <button class="link-btn inline" data-action="open-user" data-id="${buyer.id}">${esc(buyer.name)}</button>` : `Reserved by ${esc(r.name)}`)
+    : esc(m.name);
   return `<div class="res-card">
-    <div class="top"><div><strong>${esc(it.name)}</strong> · ${esc(r.size)}<div class="muted">${forCreator ? `Reserved by ${esc(r.name)}` : esc(m.name)} · ${peso(it.price)}</div></div>
+    <div class="top"><div><strong>${esc(it.name)}</strong> · ${esc(r.size)}<div class="muted">${who} · ${peso(it.price)}</div></div>
       <span class="status ${r.status}">${r.status === "picked" ? "Picked up" : "Reserved"}</span></div>
     <div class="muted" style="margin-top:0.35rem">📍 ${esc(p ? p.title : "Pop-up")} · ${p ? fmtDay(p.date) + " · " + fmtTime(p.start) : ""}</div>
     <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong></div>
-    ${r.status === "reserved" ? `<div class="res-actions">
+    ${r.status === "reserved" && !compact ? `<div class="res-actions">
       ${forCreator ? `<button class="btn btn-primary" data-action="mark-picked" data-code="${r.code}">Mark picked up and paid</button>` : `<button class="btn btn-outline" data-action="cancel-res" data-code="${r.code}">Cancel reservation</button>`}
     </div>` : ""}
   </div>`;
 }
 
 function viewReservations() {
-  const mine = data.reservations.filter((r) => !r.demo);
+  const u = me();
+  if (!u) return viewLogin();
+  const mine = data.reservations.filter((r) => r.shopperId === u.id);
   return `${topbar("My reservations", { sub: "Pay and pick up at the pop-up" })}
   <main class="screen">
     ${mine.length ? mine.slice().reverse().map((r) => resCard(r, false)).join("")
@@ -493,7 +861,9 @@ function viewReservations() {
 }
 
 function viewFollowing() {
-  const ms = data.follows.map(maker).filter(Boolean);
+  const u = me();
+  if (!u) return viewLogin();
+  const ms = Object.keys(followsOf(u)).map(maker).filter(Boolean);
   const alerts = ms.flatMap((m) => popupsForMaker(m.id).map((p) => ({ m, p })));
   alerts.sort((a, b) => (a.p.date + a.p.start).localeCompare(b.p.date + b.p.start));
   return `${topbar("Following", { sub: "Pop-up alerts from makers you follow" })}
@@ -504,36 +874,72 @@ function viewFollowing() {
       <small>${fmtDay(p.date)} · ${fmtTime(p.start)} · ${p.distance.toFixed(1)} km away</small></span></button>`).join("")
       : `<div class="empty"><span class="ei">🔔</span>Follow makers to get alerts when they post a pop-up.</div>`}
     <div class="section-title" style="margin-top:1rem"><h3>Makers you follow</h3><span>${ms.length}</span></div>
-    ${ms.map((m) => `<button class="maker-row" data-action="open-maker" data-id="${m.id}">${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)}</span></div><span class="chev">›</span></button>`).join("")}
+    ${followedMakersList(u)}
   </main>`;
 }
 
 // ----- Creator side -----
 function viewCreatorHome() {
-  const m = maker(CREATOR_ID);
-  const res = data.reservations.filter((r) => r.makerId === CREATOR_ID);
+  const u = me();
+  if (!u || u.role !== "creator") return viewLogin();
+  const m = maker(u.makerId);
+  const res = data.reservations.filter((r) => r.makerId === m.id);
   const pending = res.filter((r) => r.status === "reserved");
-  const ups = popupsForMaker(CREATOR_ID);
-  const followers = 128 + (data.follows.includes(CREATOR_ID) ? 1 : 0);
+  const ups = popupsForMaker(m.id, true).map((p) => ({ ...p, hidden: !m.verified }));
+  const fs = followersOf(m.id);
   return `${topbar("Creator dashboard", { sub: esc(m.name) })}
   <main class="screen">
-    <div class="creator-head">${avatar(m)}<div><strong>${esc(m.name)} ${data.pro ? `<span class="badge badge-pro">PRO</span>` : ""}</strong><span>✓ Verified local maker · ${esc(m.area)}</span></div></div>
-    <div class="stats">
-      <div class="stat"><strong>${ups.length}</strong><span>Pop-ups this week</span></div>
-      <div class="stat"><strong>${pending.length}</strong><span>To pick up</span></div>
-      <div class="stat"><strong>${followers}</strong><span>Followers</span></div>
+    ${m.verified ? "" : `<div class="verify-card">
+      <strong>⏳ Your shop is waiting for verification</strong>
+      <span>The StyleSync team checks every creator before their pop-ups appear on the shopper map (DTI registration, or a short meetup and photos of your work in progress). You can set up your pieces and pop-ups now.</span>
+      <button class="btn btn-light" data-action="simulate-verify">Simulate approval (demo)</button>
+    </div>`}
+    <div class="creator-head">${avatar(m)}<div><strong>${esc(m.name)} ${isPro(m) ? `<span class="badge badge-pro">PRO</span>` : ""}</strong><span>${m.verified ? "✓ Verified local maker" : "Verification pending"} · ${esc(m.area)}</span></div></div>
+    ${profileStats([[ups.length, "Pop-ups this week"], [pending.length, "To pick up"], [fs.length, "Followers ›", `data-action="open-followers" data-id="${m.id}"`]])}
+    ${fs.length ? `<button class="followers-strip" data-action="open-followers" data-id="${m.id}">${avatarStack(fs)}<span><strong>${esc(fs[0].name)}</strong>${fs.length > 1 ? ` and ${fs.length - 1} others follow your shop` : " follows your shop"}</span><span class="chev">›</span></button>` : ""}
+    <div class="two-btn">
+      <button class="btn btn-primary" data-action="tab" data-view="creator-new">＋ Post a pop-up</button>
+      <button class="btn btn-outline" data-action="go" data-view="creator-item">＋ Add a piece</button>
     </div>
-    <button class="btn btn-primary btn-block" data-action="tab" data-view="creator-new">＋ Post a pop-up</button>
     <div class="section-title" style="margin-top:1.2rem"><h3>Reservations</h3><span>${pending.length} waiting</span></div>
     ${res.length ? res.slice().reverse().map((r) => resCard(r, true)).join("") : `<p class="empty">No reservations yet.</p>`}
     <div class="section-title" style="margin-top:1rem"><h3>Your pop-ups</h3><span>${ups.length}</span></div>
-    ${ups.map((p, i) => popupCard(p, i + 1)).join("")}
+    ${ups.length ? ups.map((p) => popupCard(p)).join("") : `<p class="empty">No pop-ups yet. Post one so followers get an alert.</p>`}
+    <div class="section-title" style="margin-top:1rem"><h3>Your pieces</h3><span>${itemsOf(m.id).length}</span></div>
+    ${itemsOf(m.id).length ? itemsOf(m.id).map((it) => `<div class="inv-row">
+        <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
+        <div class="body"><strong>${esc(it.name)}</strong><div style="color:var(--muted);font-size:0.75rem">${peso(it.price)} · ${esc(it.sizes.join(", "))}</div></div>
+        <span class="stock-pill">${stockOf(it)} left</span></div>`).join("") : `<p class="empty">Add your first piece so shoppers can reserve it.</p>`}
+  </main>`;
+}
+
+function viewCreatorItem() {
+  const f = ui.form;
+  const sizes = f.sizes || [];
+  return `${topbar("Add a piece", { back: true, sub: "Shoppers can reserve it for your pop-ups" })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="itemForm" novalidate>
+      <div class="field"><label for="itName">Piece name</label><input id="itName" name="name" maxlength="40" placeholder="e.g. Crochet tube top" value="${esc(f.name || "")}" required /></div>
+      <div class="field"><label for="itType">Type</label><select id="itType" name="type">${ITEM_TYPES.map(([v, l]) => `<option value="${v}" ${f.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem">
+        <div class="field"><label for="itPrice">Price (₱)</label><input id="itPrice" name="price" type="number" min="50" max="20000" step="10" value="${esc(f.price || "")}" required /></div>
+        <div class="field"><label for="itStock">Pieces in stock</label><input id="itStock" name="stock" type="number" min="1" max="200" value="${esc(f.stock || "1")}" required /></div>
+      </div>
+      <div class="field"><span class="lbl">Sizes</span><div class="size-row">
+        ${SIZES.map((z) => `<button type="button" class="size ${sizes.includes(z) ? "on" : ""}" data-action="pick-size" data-size="${z}">${z}</button>`).join("")}</div></div>
+      <button class="btn btn-primary btn-block" type="submit">Add to my shop</button>
+    </form>
   </main>`;
 }
 
 function viewCreatorNew() {
+  const u = me();
+  if (!u || u.role !== "creator") return viewLogin();
+  const m = maker(u.makerId);
   const today = isoDate(new Date());
-  return `${topbar("Post a pop-up", { sub: "It appears on the shopper map right away" })}
+  const fs = followersOf(m.id).length;
+  return `${topbar("Post a pop-up", { sub: m.verified ? "It appears on the shopper map right away" : "Goes public once you're verified" })}
   <main class="screen">
     <form id="newPopup" novalidate>
       <div class="field"><label for="npTitle">Pop-up name</label><input id="npTitle" name="title" required maxlength="50" placeholder="e.g. Crochet Picnic Pop-up" /></div>
@@ -545,14 +951,18 @@ function viewCreatorNew() {
         <div class="field"><label for="npStart">Starts</label><input id="npStart" name="start" type="time" value="15:00" required /></div>
         <div class="field"><label for="npEnd">Ends</label><input id="npEnd" name="end" type="time" value="19:00" required /></div>
       </div>
-      <p class="pay-note">🔔 Your ${128 + (data.follows.includes(CREATOR_ID) ? 1 : 0)} followers get an alert when you post. Posting is free on every plan.</p>
+      <p class="pay-note">🔔 ${m.verified ? `Your ${fs} ${fs === 1 ? "follower gets" : "followers get"} an alert when you post.` : "Followers get alerts once your shop is verified."} Posting is free on every plan.</p>
       <button class="btn btn-primary btn-block" type="submit">Publish to the map</button>
     </form>
   </main>`;
 }
 
 function viewCreatorPro() {
-  const its = ITEMS[CREATOR_ID];
+  const u = me();
+  if (!u || u.role !== "creator") return viewLogin();
+  const m = maker(u.makerId);
+  const its = itemsOf(m.id);
+  const pro = isPro(m);
   return `${topbar("StyleSync Pro", { sub: "Tools for creators. Never paid ranking." })}
   <main class="screen">
     <div class="pro-card">
@@ -562,28 +972,30 @@ function viewCreatorPro() {
       <ul>
         <li>Inventory tracking that updates your "pieces left"</li>
         <li>Custom shop page and branding</li>
-        <li>Reservation management and simple sales analytics</li>
+        <li>Reservation management and follower insights</li>
       </ul>
-      <button class="btn ${data.pro ? "btn-ghost" : "btn-light"} btn-block" data-action="toggle-pro">${data.pro ? "✓ Pro active (demo) · Turn off" : "Try Pro (demo, no payment)"}</button>
+      <button class="btn ${pro ? "btn-ghost" : "btn-light"} btn-block" data-action="toggle-pro">${pro ? "✓ Pro active (demo) · Turn off" : "Try Pro (demo, no payment)"}</button>
     </div>
-    <div class="section-title"><h3>Inventory</h3><span>${data.pro ? "Tap + or − to update stock" : "Pro feature"}</span></div>
-    <div class="${data.pro ? "" : "locked"}">
+    <div class="section-title"><h3>Inventory</h3><span>${pro ? "Tap + or − to update stock" : "Pro feature"}</span></div>
+    ${its.length ? `<div class="${pro ? "" : "locked"}">
       ${its.map((it) => `<div class="inv-row">
-        <div class="item-art" style="${artBg(maker(CREATOR_ID).color)}">${garment(it.type, maker(CREATOR_ID).color)}</div>
+        <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
         <div class="body"><strong>${esc(it.name)}</strong><div style="color:var(--muted);font-size:0.75rem">${peso(it.price)}</div></div>
-        <div class="stepper"><button data-action="inv" data-item="${it.id}" data-d="-1" aria-label="Decrease stock" ${data.pro ? "" : "disabled"}>−</button><span>${stockOf(it)}</span><button data-action="inv" data-item="${it.id}" data-d="1" aria-label="Increase stock" ${data.pro ? "" : "disabled"}>+</button></div>
+        <div class="stepper"><button data-action="inv" data-item="${it.id}" data-d="-1" aria-label="Decrease stock" ${pro ? "" : "disabled"}>−</button><span>${stockOf(it)}</span><button data-action="inv" data-item="${it.id}" data-d="1" aria-label="Increase stock" ${pro ? "" : "disabled"}>+</button></div>
       </div>`).join("")}
-    </div>
-    <p class="note-sm">Basic is free forever: profile, pop-up listings and messages. Pro never changes your place on the map.</p>
+    </div>` : `<p class="empty">Add pieces from your dashboard first.</p>`}
+    <p class="note-sm">Basic is free forever: profile, pop-up listings and reservations. Pro never changes your place on the map.</p>
   </main>`;
 }
 
 // ---------- Render ----------
 function render(scrollTop) {
   const views = {
-    welcome: viewWelcome, explore: viewExplore, popup: viewPopup, maker: viewMaker, reserved: viewReserved,
+    welcome: viewWelcome, login: viewLogin, signup: viewSignup,
+    explore: viewExplore, popup: viewPopup, maker: viewMaker, reserved: viewReserved,
     reservations: viewReservations, following: viewFollowing,
-    "creator-home": viewCreatorHome, "creator-new": viewCreatorNew, "creator-pro": viewCreatorPro
+    profile: viewProfile, "edit-profile": viewEditProfile, followers: viewFollowers, user: viewUser,
+    "creator-home": viewCreatorHome, "creator-new": viewCreatorNew, "creator-pro": viewCreatorPro, "creator-item": viewCreatorItem
   };
   const prevScreen = $app.querySelector(".screen");
   const keep = !scrollTop && prevScreen ? prevScreen.scrollTop : 0;
@@ -600,8 +1012,30 @@ function render(scrollTop) {
   if (screen) screen.scrollTop = keep;
   if (focusId) {
     const el = document.getElementById(focusId);
-    if (el) { el.focus(); if (selStart != null && el.setSelectionRange) el.setSelectionRange(selStart, selStart); }
+    if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) { /* not a text input */ } }
   }
+}
+
+// Keep typed values when a form re-renders (errors, chip toggles)
+function captureForm() {
+  const form = $app.querySelector("form");
+  if (!form) return;
+  const fd = new FormData(form);
+  for (const [k, v] of fd.entries()) ui.form[k] = v;
+  form.querySelectorAll('input[type="checkbox"]').forEach((c) => { ui.form[c.name] = c.checked; });
+}
+function fail(msg) {
+  captureForm();
+  ui.error = msg;
+  render(true);
+}
+function login(acc) {
+  data.session = acc.id;
+  persist();
+  ui.form = {}; ui.error = null; ui.history = [];
+  ui.view = homeView(); ui.params = {};
+  render(true);
+  toast(`Welcome, ${acc.name.split(" ")[0]}!`);
 }
 
 // ---------- Events ----------
@@ -613,17 +1047,36 @@ $app.addEventListener("click", (e) => {
   if (el.dataset.action === "close-sheet" && sheet) return;
   const a = el.dataset.action;
 
-  if (a === "role") {
-    data.role = el.dataset.role; persist();
-    ui.history = [];
-    ui.view = data.role === "creator" ? "creator-home" : "explore";
-    render(true);
-  } else if (a === "switch-role") {
-    data.role = data.role === "creator" ? "shopper" : "creator"; persist();
-    tab(data.role === "creator" ? "creator-home" : "explore");
-  } else if (a === "tab") tab(el.dataset.view);
+  if (a === "tab") { ui.form = {}; tab(el.dataset.view); }
+  else if (a === "go") { ui.form = {}; go(el.dataset.view); }
+  else if (a === "go-replace") { ui.form = {}; ui.view = el.dataset.view; ui.params = {}; ui.error = null; render(true); }
   else if (a === "back") back();
-  else if (a === "style") { ui.style = el.dataset.style; render(); }
+  else if (a === "signup-role") { ui.form = {}; go("signup", { role: el.dataset.role }); }
+  else if (a === "toggle-pw") {
+    const inp = document.getElementById(el.dataset.for);
+    if (inp) { inp.type = inp.type === "password" ? "text" : "password"; el.textContent = inp.type === "password" ? "Show" : "Hide"; }
+  } else if (a === "pick-style") {
+    captureForm();
+    const cur = ui.form.styles || (me() && me().styles) || [];
+    const s = el.dataset.style;
+    ui.form.styles = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
+    render();
+  } else if (a === "pick-size") {
+    captureForm();
+    const cur = ui.form.sizes || [];
+    const s = el.dataset.size;
+    ui.form.sizes = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
+    render();
+  } else if (a === "demo-login") {
+    const acc = data.accounts.find((x) => x.email === el.dataset.email);
+    if (acc) login(acc);
+  } else if (a === "logout") {
+    const name = me() ? me().name.split(" ")[0] : "";
+    data.session = null; persist();
+    ui.history = []; ui.view = "welcome"; ui.params = {}; ui.form = {};
+    render(true);
+    toast(`Logged out. See you, ${name}!`);
+  } else if (a === "style") { ui.style = el.dataset.style; render(); }
   else if (a === "pin") {
     ui.activePin = el.dataset.id; render();
     const card = $app.querySelector(`.popup-card[data-id="${el.dataset.id}"]`);
@@ -631,27 +1084,34 @@ $app.addEventListener("click", (e) => {
   }
   else if (a === "open-popup") go("popup", { id: el.dataset.id });
   else if (a === "open-maker") go("maker", { id: el.dataset.id });
+  else if (a === "preview-shop") go("maker", { id: el.dataset.id });
+  else if (a === "open-followers") go("followers", { id: el.dataset.id });
+  else if (a === "open-user") go("user", { id: el.dataset.id });
   else if (a === "follow") {
-    const id = el.dataset.id;
-    data.follows = data.follows.includes(id) ? data.follows.filter((x) => x !== id) : [...data.follows, id];
+    if (!requireShopper("follow makers")) return;
+    const u = me(), id = el.dataset.id;
+    u.follows = { ...followsOf(u) };
+    if (u.follows[id]) delete u.follows[id]; else u.follows[id] = isoDate(new Date());
     persist();
-    toast(data.follows.includes(id) ? `You'll get alerts from ${maker(id).name}` : `Unfollowed ${maker(id).name}`);
+    toast(u.follows[id] ? `You'll get alerts from ${maker(id).name}` : `Unfollowed ${maker(id).name}`);
   } else if (a === "open-item") {
-    ui.sheet = { makerId: el.dataset.maker, itemId: el.dataset.item, size: null, popupId: null, name: ui.lastName || "" };
+    if (!requireShopper("reserve pieces")) return;
+    ui.sheet = { makerId: el.dataset.maker, itemId: el.dataset.item, size: null, popupId: null };
     render();
   } else if (a === "close-sheet") { ui.sheet = null; render(); }
   else if (a === "size") { ui.sheet.size = el.dataset.size; render(); }
   else if (a === "confirm-reserve") {
-    const s = ui.sheet, it = item(s.makerId, s.itemId);
-    const code = "SS-" + String(Math.floor(1000 + Math.random() * 9000));
-    data.reservations.push({ code, itemId: s.itemId, makerId: s.makerId, size: s.size, popupId: s.popupId, name: s.name.trim(), status: "reserved" });
+    const s = ui.sheet, it = item(s.makerId, s.itemId), u = me();
+    let code;
+    do { code = "SS-" + String(Math.floor(1000 + Math.random() * 9000)); } while (data.reservations.some((r) => r.code === code));
+    const p = everyPopup().find((x) => x.id === s.popupId);
+    data.reservations.push({ code, itemId: s.itemId, makerId: s.makerId, size: s.size, popupId: s.popupId, shopperId: u.id, name: u.name, status: "reserved", date: p ? p.date : "" });
     data.inventory[it.id] = Math.max(0, stockOf(it) - 1);
-    ui.lastName = s.name.trim();
     persist();
     go("reserved", { code });
   } else if (a === "cancel-res") {
     const r = data.reservations.find((x) => x.code === el.dataset.code);
-    if (r) { const it = item(r.makerId, r.itemId); data.inventory[it.id] = stockOf(it) + 1; }
+    if (r) { const it = item(r.makerId, r.itemId); if (it) data.inventory[it.id] = stockOf(it) + 1; }
     data.reservations = data.reservations.filter((x) => x.code !== el.dataset.code);
     persist(); toast("Reservation cancelled");
   } else if (a === "mark-picked") {
@@ -659,12 +1119,17 @@ $app.addEventListener("click", (e) => {
     if (r) r.status = "picked";
     persist(); toast("Marked as picked up and paid");
   } else if (a === "toggle-pro") {
-    data.pro = !data.pro; persist();
-    toast(data.pro ? "Pro turned on (demo)" : "Back to Basic");
+    const m = maker(myMakerId());
+    m.pro = !m.pro; persist();
+    toast(m.pro ? "Pro turned on (demo)" : "Back to Basic");
   } else if (a === "inv") {
-    const it = item(CREATOR_ID, el.dataset.item);
+    const it = item(myMakerId(), el.dataset.item);
     data.inventory[it.id] = Math.max(0, stockOf(it) + Number(el.dataset.d));
     persist(); render();
+  } else if (a === "simulate-verify") {
+    const m = maker(myMakerId());
+    m.verified = true; persist();
+    toast("Verified! Your pop-ups are now on the map.");
   }
 });
 
@@ -674,28 +1139,92 @@ $app.addEventListener("change", (e) => {
   if (a === "pickup") { ui.sheet.popupId = e.target.value; render(); }
 });
 
-$app.addEventListener("input", (e) => {
-  if (e.target.dataset.action === "res-name") {
-    ui.sheet.name = e.target.value;
-    const btn = $app.querySelector('[data-action="confirm-reserve"]');
-    if (btn) btn.disabled = !(ui.sheet.size && ui.sheet.popupId && ui.sheet.name.trim().length > 1);
-  }
-});
-
 $app.addEventListener("submit", (e) => {
-  if (e.target.id !== "newPopup") return;
   e.preventDefault();
+  const id = e.target.id;
   const f = new FormData(e.target);
-  const title = String(f.get("title") || "").trim();
-  const date = String(f.get("date") || "");
-  const start = String(f.get("start") || ""), end = String(f.get("end") || "");
-  if (title.length < 3 || !date || !start || !end) { toast("Please add a name, date and time"); return; }
-  if (end <= start) { toast("End time must be after the start"); return; }
-  const id = "c" + Date.now();
-  data.creatorPopups.push({ id, title, venue: String(f.get("venue")), date, start, end, makers: [CREATOR_ID] });
-  persist();
-  tab("creator-home");
-  toast("Published! It's on the shopper map now.");
+  const str = (k) => String(f.get(k) || "").trim();
+
+  if (id === "loginForm") {
+    const email = str("email").toLowerCase(), pw = String(f.get("password") || "");
+    if (!email || !pw) return fail("Enter your email and password.");
+    const acc = data.accounts.find((x) => x.email.toLowerCase() === email);
+    if (!acc || acc.pw !== hashPw(email, pw)) return fail("That email and password don't match an account in this browser.");
+    return login(acc);
+  }
+
+  if (id === "signupForm") {
+    const r = ui.params.role;
+    const name = str("name"), email = str("email").toLowerCase(), pw = String(f.get("password") || ""), pw2 = String(f.get("password2") || "");
+    if (name.length < 2) return fail("Please enter your full name.");
+    if (r === "creator" && str("shop").length < 2) return fail("Please enter your shop or brand name.");
+    if (!validEmail(email)) return fail("Please enter a valid email address.");
+    if (data.accounts.some((x) => x.email.toLowerCase() === email)) return fail("An account with this email already exists. Try logging in.");
+    if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return fail("Your password needs at least 8 characters, with a letter and a number.");
+    if (pw !== pw2) return fail("The two passwords don't match.");
+    if (r === "creator" && !f.get("maker")) return fail("StyleSync is for makers who make or upcycle their own pieces. Please confirm this.");
+    if (!f.get("terms")) return fail("Please tick the box to agree to saving your account in this browser.");
+    if (r === "creator" && data.makers.some((m) => m.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists. Try another name.");
+    const now = isoDate(new Date());
+    const uid = (r === "creator" ? "c" : "s") + Date.now().toString(36);
+    const acc = { id: uid, role: r, name, email, pw: hashPw(email, pw), area: str("area"), joined: now };
+    if (r === "creator") {
+      const mid = "u" + Date.now().toString(36);
+      data.makers.push({ id: mid, name: str("shop"), style: str("style"), area: str("area"), bio: str("bio"),
+        color: COLORS[data.makers.length % COLORS.length], pro: false, since: now.slice(0, 4), verified: false });
+      data.items[mid] = [];
+      acc.makerId = mid;
+    } else {
+      acc.bio = ""; acc.styles = ui.form.styles || []; acc.follows = {}; acc.color = COLORS[data.accounts.length % COLORS.length];
+    }
+    data.accounts.push(acc);
+    return login(acc);
+  }
+
+  if (id === "editForm") {
+    const u = me();
+    if (str("name").length < 2) return fail("Please enter your full name.");
+    u.name = str("name");
+    if (u.role === "creator") {
+      const m = maker(u.makerId);
+      if (str("shop").length < 2) return fail("Please enter your shop name.");
+      if (data.makers.some((x) => x.id !== m.id && x.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists.");
+      Object.assign(m, { name: str("shop"), style: str("style"), area: str("area"), bio: str("bio") });
+    } else {
+      Object.assign(u, { area: str("area"), bio: str("bio"), styles: ui.form.styles || u.styles || [] });
+    }
+    persist();
+    ui.form = {};
+    back();
+    return toast("Profile saved");
+  }
+
+  if (id === "itemForm") {
+    const name = str("name"), price = Number(f.get("price")), stock = Number(f.get("stock"));
+    const sizes = ui.form.sizes || [];
+    if (name.length < 3) return fail("Please give the piece a name.");
+    if (!(price >= 50 && price <= 20000)) return fail("Enter a price between ₱50 and ₱20,000.");
+    if (!(stock >= 1 && stock <= 200)) return fail("Enter how many pieces you have (1 to 200).");
+    if (!sizes.length) return fail("Pick at least one size.");
+    const mid = myMakerId();
+    data.items[mid] = [...itemsOf(mid), { id: "it" + Date.now().toString(36), name, price, type: str("type"), sizes: SIZES.filter((z) => sizes.includes(z)), stock }];
+    persist();
+    ui.form = {};
+    back();
+    return toast("Piece added to your shop");
+  }
+
+  if (id === "newPopup") {
+    const title = str("title");
+    const date = str("date"), start = str("start"), end = str("end");
+    if (title.length < 3 || !date || !start || !end) { toast("Please add a name, date and time"); return; }
+    if (end <= start) { toast("End time must be after the start"); return; }
+    const m = maker(myMakerId());
+    data.creatorPopups.push({ id: "c" + Date.now(), title, venue: str("venue"), date, start, end, makers: [m.id] });
+    persist();
+    tab("creator-home");
+    toast(m.verified ? "Published! It's on the shopper map now." : "Saved. It goes public once you're verified.");
+  }
 });
 
 document.getElementById("resetDemo")?.addEventListener("click", () => {
