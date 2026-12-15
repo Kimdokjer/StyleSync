@@ -893,27 +893,18 @@ function readDate(f, prefix, label) {
   if (d > daysInMonth(y, m)) return { error: `${MONTHS[m - 1]} ${y} only has ${daysInMonth(y, m)} days.`, field: prefix + "_d" };
   return { iso: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` };
 }
+// One dropdown per time, every 30 minutes (keeps an older 15-minute value if a pop-up already has one)
 function timeParts(prefix, hhmm, label) {
   const f = ui.form;
-  let [H, M] = (hhmm || "").split(":").map(Number);
-  let h12 = isNaN(H) ? null : ((H + 11) % 12) + 1;
-  let ap = isNaN(H) ? null : H >= 12 ? "PM" : "AM";
-  if (f[prefix + "_h"] != null) h12 = Number(f[prefix + "_h"]);
-  if (f[prefix + "_min"] != null) M = Number(f[prefix + "_min"]);
-  if (f[prefix + "_ap"] != null) ap = f[prefix + "_ap"];
-  return `<div class="time-parts" role="group" aria-label="${esc(label)}">
-    <div class="field"><label for="${prefix}_h">Hour</label><select id="${prefix}_h" name="${prefix}_h">
-      ${[...Array(12)].map((_, i) => i + 1).map((k) => `<option value="${k}" ${h12 === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
-    <div class="field"><label for="${prefix}_min">Minute</label><select id="${prefix}_min" name="${prefix}_min">
-      ${[0, 15, 30, 45].map((k) => `<option value="${k}" ${M === k ? "selected" : ""}>${String(k).padStart(2, "0")}</option>`).join("")}</select></div>
-    <div class="field"><label for="${prefix}_ap">AM / PM</label><select id="${prefix}_ap" name="${prefix}_ap">
-      <option ${ap === "AM" ? "selected" : ""}>AM</option><option ${ap === "PM" ? "selected" : ""}>PM</option></select></div>
-  </div>`;
+  const cur = f[prefix + "_t"] != null ? f[prefix + "_t"] : hhmm || "";
+  const opts = [];
+  for (let k = 0; k < 48; k++) opts.push(`${String(Math.floor(k / 2)).padStart(2, "0")}:${k % 2 ? "30" : "00"}`);
+  if (cur && !opts.includes(cur)) { opts.push(cur); opts.sort(); }
+  return `<div class="field time-one"><label class="sr-only" for="${prefix}_t">${esc(label)}</label>
+    <select id="${prefix}_t" name="${prefix}_t" aria-label="${esc(label)}">${opts.map((t) => `<option value="${t}" ${t === cur ? "selected" : ""}>${fmtTime(t)}</option>`).join("")}</select></div>`;
 }
 function readTime(f, prefix) {
-  let h = Number(f.get(prefix + "_h")) % 12;
-  if (f.get(prefix + "_ap") === "PM") h += 12;
-  return `${String(h).padStart(2, "0")}:${String(Number(f.get(prefix + "_min"))).padStart(2, "0")}`;
+  return String(f.get(prefix + "_t") || "00:00");
 }
 
 // ----- Notifications -----
@@ -988,6 +979,7 @@ function viewLogin() {
   <main class="screen">
     <div class="auth-head"><h1>Welcome back</h1><p>${esc(ui.params.reason || "Log in to follow makers, reserve pieces and manage your shop.")}</p></div>
     ${errorBox()}
+    ${googleBlock()}
     <form id="loginForm" novalidate>
       <div class="field"><label for="liEmail">Email</label><input id="liEmail" name="email" type="email" autocomplete="email" value="${esc(f.email || "")}" required /></div>
       <div class="field"><label for="liPw">Password</label>
@@ -1032,6 +1024,7 @@ function viewSignup() {
     <div class="auth-head"><h1>${creator ? "Set up your shop" : "Create your account"}</h1>
       <p>${creator ? "Basic is free: a verified profile, pop-up listings and reservations." : "Free forever. Follow makers and reserve pieces for pickup."}</p></div>
     ${errorBox()}
+    ${creator ? "" : googleBlock()}
     <form id="signupForm" novalidate>
       ${nameFields(f)}
       ${dobField(f, null, r)}
@@ -1082,10 +1075,10 @@ function accountSection(u) {
       <div class="info-grid">
         <div class="info-row"><span class="ii">👤</span><div><strong>${esc([u.first, u.middle, u.last].filter(Boolean).join(" "))}</strong><small>Full name · shown as ${esc(u.name)}</small></div></div>
         <div class="info-row"><span class="ii">🎂</span><div>${u.dob ? `<strong>${fmtLongDate(u.dob)}</strong><small>${age} years old · private</small>` : `<strong>No birthday yet</strong><small><button class="link-btn sm" data-action="go" data-view="edit-profile">Add your birthday</button></small>`}</div></div>
-        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>Login email · joined ${fmtMonth(u.joined)}</small></div></div>
+        <div class="info-row"><span class="ii">✉️</span><div><strong>${esc(u.email)}</strong><small>${u.pw ? "Login email" : `<span class="g-mark sm" aria-hidden="true">G</span> Google account`} · joined ${fmtMonth(u.joined)}</small></div></div>
       </div>
       <div class="account-actions">
-        <button class="btn btn-outline" data-action="go" data-view="change-password">🔑 Change password</button>
+        ${u.pw ? `<button class="btn btn-outline" data-action="go" data-view="change-password">🔑 Change password</button>` : `<span class="g-linked"><span class="g-mark sm" aria-hidden="true">G</span> Google sign-in</span>`}
         <button class="btn btn-outline logout-btn" data-action="logout">Log out</button>
       </div>
       <button class="link-btn danger" data-action="go" data-view="delete-account">Delete my account</button>`;
@@ -1175,6 +1168,7 @@ function viewEditProfile() {
 
 function viewChangePassword() {
   if (!me()) return viewLogin();
+  if (!me().pw) return `${topbar("Change password", { back: true })}<main class="screen"><div class="empty"><span class="ei">🔐</span>You sign in with Google, so there's no StyleSync password to change.</div></main>`;
   const f = ui.form;
   return `${topbar("Change password", { back: true })}
   <main class="screen">
@@ -1204,7 +1198,8 @@ function viewDeleteAccount() {
     </div>
     ${errorBox()}
     <form id="deleteForm" novalidate>
-      <div class="field"><label for="dlPw">Enter your password to confirm</label><input id="dlPw" name="password" type="password" autocomplete="current-password" value="${esc(f.password || "")}" required /></div>
+      ${u.pw ? `<div class="field"><label for="dlPw">Enter your password to confirm</label><input id="dlPw" name="password" type="password" autocomplete="current-password" value="${esc(f.password || "")}" required /></div>`
+        : `<div class="field"><label for="dlWord">Type DELETE to confirm</label><input id="dlWord" name="confirmword" autocomplete="off" autocapitalize="characters" value="${esc(f.confirmword || "")}" required /></div>`}
       <label class="check-row"><input type="checkbox" name="sure" ${f.sure ? "checked" : ""}/> <span>I understand my account will be permanently deleted.</span></label>
       <button class="btn btn-danger btn-block" type="submit">Delete my account</button>
     </form>
@@ -1593,21 +1588,24 @@ function requestRow(q) {
 function viewFollowing() {
   const u = me();
   if (!u) return viewLogin();
-  const ms = Object.keys(followsOf(u)).map(maker).filter(Boolean);
+  const ms = Object.keys(followsOf(u)).map(maker).filter(Boolean)
+    .sort((x, y) => (popupsForMaker(y.id).length ? 1 : 0) - (popupsForMaker(x.id).length ? 1 : 0));
   const alerts = ms.flatMap((m) => popupsForMaker(m.id).map((p) => ({ m, p })));
   alerts.sort((a, b) => sortKey(a.p).localeCompare(sortKey(b.p)));
   const news = ms.flatMap((m) => (m.posts || []).map((po) => ({ m, po }))).sort((a, b) => b.po.at.localeCompare(a.po.at)).slice(0, 8);
   return `${topbar("Following", { sub: "Pop-ups and news from makers you follow" })}
   <main class="screen">
-    <div class="section-title"><h3>Upcoming pop-ups</h3><span>${alerts.length}</span></div>
+    <div class="section-title"><h3>Makers you follow</h3><span>${ms.length}</span></div>
+    ${ms.length ? `<div class="follow-strip">${ms.map((m) => `<button class="fs-item" data-action="open-maker" data-id="${m.id}">
+        <span class="fs-av">${avatar(m)}${popupsForMaker(m.id).length ? `<i class="fs-dot" title="Has an upcoming pop-up"></i>` : ""}</span><span class="fs-name">${esc(m.name)}</span></button>`).join("")}
+        <button class="fs-item" data-action="tab" data-view="search"><span class="fs-av"><span class="avatar fs-plus">＋</span></span><span class="fs-name">Find more</span></button></div>`
+      : `<div class="empty"><span class="ei">💛</span>You're not following any makers yet.</div><button class="btn btn-outline btn-block" data-action="tab" data-view="search">🔍 Find shops to follow</button>`}
+    <div class="section-title" style="margin-top:1rem"><h3>Upcoming pop-ups</h3><span>${alerts.length}</span></div>
     ${alerts.length ? alerts.map(({ m, p }) => `<button class="alert-card" data-action="open-popup" data-id="${p.id}">
       ${avatar(m)}<span><strong>${esc(m.name)}</strong> will be at <strong>${esc(p.title)}</strong>
       <small>${fmtRange(p.startDate, p.endDate)} · ${fmtTime(p.start)} · ${p.distance.toFixed(1)} km away</small></span></button>`).join("")
-      : `<div class="empty"><span class="ei">🔔</span>Follow makers to get alerts when they post a pop-up.</div>`}
+      : `<div class="empty"><span class="ei">🔔</span>${ms.length ? "None of the makers you follow have an upcoming pop-up yet." : "Follow makers to get alerts when they post a pop-up."}</div>`}
     ${news.length ? `<div class="section-title" style="margin-top:1rem"><h3>News and drops</h3><span>${news.length}</span></div>${news.map(({ m, po }) => postCard(m, po, true)).join("")}` : ""}
-    <div class="section-title" style="margin-top:1rem"><h3>Makers you follow</h3><span>${ms.length}</span></div>
-    ${followedMakersList(u)}
-    ${ms.length ? "" : `<button class="btn btn-outline btn-block" data-action="tab" data-view="search">🔍 Find shops to follow</button>`}
   </main>`;
 }
 
@@ -1753,15 +1751,12 @@ function viewPopupForm() {
         <p class="safety" style="margin-top:0.6rem">🛡️ Only public places can be used. Your home address is never shown.</p>
       </div>
       <div class="form-group"><span class="group-title">When</span>
-        <span class="lbl">First day</span>
-        ${dateParts("st", start, { ...yr, label: "First day" })}
-        <span class="lbl">Last day</span>
-        ${dateParts("en", end, { ...yr, label: "Last day" })}
-        <small class="hint">For a one-day pop-up, use the same date for both. Up to 14 days.</small>
-        <span class="lbl" style="margin-top:0.6rem">Opens (every day)</span>
-        ${timeParts("op", f.op_h ? null : editing ? editing.start : "15:00", "Opening time")}
-        <span class="lbl">Closes (every day)</span>
-        ${timeParts("cl", f.cl_h ? null : editing ? editing.end : "19:00", "Closing time")}
+        ${calendarField({ mode: "range", a: "st", b: "en", start, end, min: editing && editing.startDate < todayISO() ? editing.startDate : todayISO(), max: addDays(todayISO(), 365), label: "Pop-up dates" })}
+        <div class="time-row">
+          <div><span class="lbl">Opens</span>${timeParts("op", editing ? editing.start : "15:00", "Opening time")}</div>
+          <div><span class="lbl">Closes</span>${timeParts("cl", editing ? editing.end : "19:00", "Closing time")}</div>
+        </div>
+        <small class="hint">Same hours every day of the pop-up.</small>
       </div>
       <p class="pay-note">🔔 ${m.verified ? `Your ${followersOf(m.id).length} followers get an alert when it's on the map.` : "Followers get alerts once your shop is verified."} Posting is free on every plan.</p>
       <button class="btn btn-primary btn-block" type="submit">${editing ? "Save changes" : "Publish pop-up"}</button>
@@ -2081,8 +2076,8 @@ function viewStoreForm() {
       <div class="form-group"><span class="group-title">Opening hours</span>
         <span class="lbl">Open on</span>
         <div class="size-row">${DAY_ORDER.map((d) => `<button type="button" class="size ${days.includes(d) ? "on" : ""}" data-action="store-day" data-day="${d}">${WEEK[d]}</button>`).join("")}</div>
-        <span class="lbl" style="margin-top:0.6rem">Opens</span>${timeParts("so", f.so_h ? null : st ? st.open : "09:00", "Opening time")}
-        <span class="lbl">Closes</span>${timeParts("sc", f.sc_h ? null : st ? st.close : "18:00", "Closing time")}
+        <span class="lbl" style="margin-top:0.6rem">Opens</span>${timeParts("so", st ? st.open : "09:00", "Opening time")}
+        <span class="lbl">Closes</span>${timeParts("sc", st ? st.close : "18:00", "Closing time")}
       </div>
       <label class="check-row"><input type="checkbox" name="public" ${f.public || (st && f.public == null) ? "checked" : ""}/> <span>This store is open to the public. It is not my home address.</span></label>
       <button class="btn btn-primary btn-block" type="submit">${st ? "Save store" : "Add store"}</button>
@@ -2115,7 +2110,7 @@ function viewRequestForm() {
       </div>
       <div class="form-group"><span class="group-title">When and where</span>
         <span class="lbl">Needed by</span>
-        ${dateParts("nb", addDays(todayISO(), 14), { minYear: y, maxYear: y + 1, label: "Needed by" })}
+        ${calendarField({ mode: "single", a: "nb", start: addDays(todayISO(), 14), min: addDays(todayISO(), 3), max: addDays(todayISO(), 365), label: "Needed by", quick: [[7, "In 1 week"], [14, "In 2 weeks"], [30, "In a month"]] })}
         <div class="field"><label for="rqPick">Pickup</label><select id="rqPick" name="pickup">
           <option value="popup" ${f.pickup === "popup" ? "selected" : ""}>At one of their pop-ups</option>
           ${stores.length ? `<option value="store" ${f.pickup === "store" ? "selected" : ""}>At their store (${esc(stores[0].name)})</option>` : ""}
@@ -2153,7 +2148,7 @@ function viewRequest() {
   if (forCreator && q.status === "new") {
     actions = `${errorBox()}<form id="quoteForm" novalidate><div class="form-group"><span class="group-title">Send a quote</span>
       <div class="field"><label for="qtPrice">Price (₱)</label><input id="qtPrice" name="price" type="number" inputmode="numeric" min="50" max="50000" step="10" value="${esc(f.price || q.budget || "")}" required /></div>
-      <span class="lbl">Ready on</span>${dateParts("rd", addDays(todayISO(), 7), { minYear: y, maxYear: y + 1, label: "Ready date" })}
+      <span class="lbl">Ready on</span>${calendarField({ mode: "single", a: "rd", start: addDays(todayISO(), 7), min: todayISO(), max: addDays(todayISO(), 365), label: "Ready date", quick: [[3, "In 3 days"], [7, "In 1 week"], [14, "In 2 weeks"]] })}
       <div class="field"><label for="qtNote">Note to the shopper <span class="opt">(optional)</span></label><input id="qtNote" name="note" maxlength="140" value="${esc(f.note || "")}" /></div>
       <button class="btn btn-primary btn-block" type="submit">Send quote</button></div></form>
       <button class="btn btn-outline btn-block danger-text" data-action="decline-request" data-id="${q.id}">Decline this request</button>`;
@@ -2217,7 +2212,7 @@ function fail(msg, field) {
   render(true);
   if (field) {
     const el = $app.querySelector(`form [name="${field}"]`);
-    if (el) { el.classList.add("invalid"); el.focus(); el.scrollIntoView({ block: "center" }); }
+    if (el) { el.classList.add("invalid"); if (el.type !== "hidden") el.focus(); (el.closest(".cal") || el).scrollIntoView({ block: "center" }); }
   }
 }
 function pwScore(pw) {
@@ -2295,7 +2290,7 @@ function render(scrollTop) {
     "creator-join": viewCreatorJoin, "popup-cancel": viewPopupCancel, "creator-pieces": viewCreatorPieces, "piece-form": viewPieceForm,
     "creator-pro": viewCreatorPro, picklist: viewPicklist,
     search: viewSearch, piece: viewPiece, stores: viewStores, "store-form": viewStoreForm,
-    "request-form": viewRequestForm, requests: viewRequests, request: viewRequest, "post-form": viewPostForm
+    "request-form": viewRequestForm, "google-finish": viewGoogleFinish, requests: viewRequests, request: viewRequest, "post-form": viewPostForm
   };
   // Re-rendering the same screen keeps whatever is typed in its form
   if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
@@ -2309,11 +2304,12 @@ function render(scrollTop) {
     (views[ui.view] || viewWelcome)() +
     (ui.view !== "welcome" ? tabbar() : "") +
     (ui.sheet ? sheetReserve() : "") +
+    (ui.gsheet ? googleSheet() : "") +
     (ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}</div>` : "");
 
   const screen = $app.querySelector(".screen");
   if (screen) screen.scrollTop = keep;
-  if (ui.errorField) { const bad = $app.querySelector(`form [name="${ui.errorField}"]`); if (bad) bad.classList.add("invalid"); }
+  if (ui.errorField) { const bad = $app.querySelector(`form [name="${ui.errorField}"]`); if (bad) { bad.classList.add("invalid"); const c = bad.closest(".cal"); if (c) c.classList.add("invalid"); } }
   ["suPw", "cpNew"].forEach(updateMeter);
   if (focusId) {
     const el = document.getElementById(focusId);
@@ -2365,7 +2361,7 @@ $app.addEventListener("click", (e) => {
   const ds = el.dataset;
   const mid = myMakerId();
 
-  if (a === "tab") { ui.form = {}; ui.draftPopup = null; tab(ds.view); }
+  if (a === "tab") { ui.gsheet = null; ui.form = {}; ui.draftPopup = null; tab(ds.view); }
   else if (a === "go") { ui.form = {}; const { action, view, ...params } = ds; go(view, params); }
   else if (a === "go-replace") { ui.form = {}; ui.view = ds.view; ui.params = {}; ui.error = null; ui.errorField = null; render(true); }
   else if (a === "back") {
@@ -2556,7 +2552,7 @@ $app.addEventListener("input", (e) => {
   if (t.dataset.count) { const c = document.getElementById(t.dataset.count); if (c) c.textContent = t.value.length; }
   if (["first", "middle", "last"].includes(t.name)) {
     const form = t.form, pv = document.getElementById("namePreview");
-    if (pv) pv.textContent = fullName({ first: cleanName(form.first.value) || "First", middle: cleanName(form.middle.value), last: cleanName(form.last.value) || "Last" });
+    if (pv && form && form.middle) pv.textContent = fullName({ first: cleanName(form.first.value) || "First", middle: cleanName(form.middle.value), last: cleanName(form.last.value) || "Last" });
   }
 });
 $app.addEventListener("submit", (e) => {
@@ -2569,6 +2565,7 @@ $app.addEventListener("submit", (e) => {
     const email = str("email").toLowerCase(), pw = String(f.get("password") || "");
     if (!email || !pw) return fail("Enter your email and password.");
     const acc = data.accounts.find((x) => x.email.toLowerCase() === email);
+    if (acc && !acc.pw) return fail("This account signs in with Google. Tap Continue with Google above.");
     if (!acc || acc.pw !== hashPw(email, pw)) return fail("That email and password don't match an account in this browser.");
     return login(acc);
   }
@@ -2581,7 +2578,8 @@ $app.addEventListener("submit", (e) => {
     if (r === "creator" && str("shop").length < 2) return fail("Please enter your shop or brand name.", "shop");
     if (r === "creator" && data.makers.some((m) => m.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists. Try another name.", "shop");
     if (!validEmail(email)) return fail("Please enter a valid email address.", "email");
-    if (data.accounts.some((x) => x.email.toLowerCase() === email)) return fail("An account with this email already exists. Try logging in.", "email");
+    const taken = data.accounts.find((x) => x.email.toLowerCase() === email);
+    if (taken) return fail(taken.pw ? "An account with this email already exists. Try logging in." : "This email already joined with Google. Tap Continue with Google instead.", "email");
     if (pw.length < 8 || !/[a-z]/i.test(pw) || !/\d/.test(pw)) return fail("Your password needs at least 8 characters, with a letter and a number.", "password");
     if (pw !== pw2) return fail("The two passwords don't match.", "password2");
     if (r === "creator" && !f.get("maker")) return fail("StyleSync is for makers who make or upcycle their own pieces. Please confirm this.", "maker");
@@ -2644,7 +2642,8 @@ $app.addEventListener("submit", (e) => {
 
   if (id === "deleteForm") {
     const u = me();
-    if (u.pw !== hashPw(u.email, String(f.get("password") || ""))) return fail("That password is incorrect.", "password");
+    if (u.pw && u.pw !== hashPw(u.email, String(f.get("password") || ""))) return fail("That password is incorrect.", "password");
+    if (!u.pw && String(f.get("confirmword") || "").trim().toUpperCase() !== "DELETE") return fail("Type DELETE to confirm.", "confirmword");
     if (!f.get("sure")) return fail("Please tick the box to confirm.", "sure");
     if (u.role === "creator") {
       const mid = u.makerId;
@@ -2694,8 +2693,8 @@ $app.addEventListener("submit", (e) => {
     if (endDate < startDate) return fail("The last day can't be before the first day.", "en_d");
     if (daysBetween(startDate, endDate) > 13) return fail("A pop-up can run for up to 14 days. Post another one for longer events.", "en_d");
     if (daysBetween(t, startDate) > 365) return fail("You can post pop-ups up to a year ahead.", "st_y");
-    if (end <= start) return fail("Closing time must be after opening time.", "cl_h");
-    if (endDate === t && end <= nowHHMM()) return fail("Closing time on the last day has already passed.", "cl_h");
+    if (end <= start) return fail("Closing time must be after opening time.", "cl_t");
+    if (endDate === t && end <= nowHHMM()) return fail("Closing time on the last day has already passed.", "cl_t");
     const draft = { startDate, endDate, start, end };
     const clash = clashFor(m.id, draft, editing && editing.id);
     if (clash) return fail(`This overlaps with your pop-up "${clash.title}" (${fmtRange(clash.startDate, clash.endDate)}, ${fmtTime(clash.start)}–${fmtTime(clash.end)}). Change the dates or hours.`, "st_d");
@@ -2942,7 +2941,7 @@ $app.addEventListener("submit", (e) => {
     if (!lat || !lng) return fail("Tap the map to pin where your store is.", null);
     if (!days.length) return fail("Pick at least one day the store is open.", null);
     const open = readTime(f, "so"), close = readTime(f, "sc");
-    if (close <= open) return fail("Closing time must be after opening time.", "sc_h");
+    if (close <= open) return fail("Closing time must be after opening time.", "sc_t");
     if (!f.get("public")) return fail("Only stores open to the public can be listed. Please confirm it isn't your home.", "public");
     const rec = { name, street, barangay: str("barangay"), landmark: str("landmark"), lat, lng, days: DAY_ORDER.filter((d) => days.includes(d)), open, close };
     const moved = st && (st.street !== rec.street || st.lat !== lat || st.lng !== lng);
@@ -3003,6 +3002,274 @@ $app.addEventListener("submit", (e) => {
     persist(); ui.form = {};
     render(true);
     return toast(`Posted. ${fs.length} ${fs.length === 1 ? "follower was" : "followers were"} notified.`);
+  }
+});
+
+
+// ---------- Calendar picker (pop-up dates, needed-by and ready dates) ----------
+// Writes the same hidden fields as the old Month/Day/Year dropdowns (prefix_m, prefix_d, prefix_y),
+// so readDate() and every validation keep working unchanged.
+const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+function calVal(p, dflt) {
+  const f = ui.form;
+  if (f[p + "_y"] && f[p + "_m"] && f[p + "_d"]) return `${f[p + "_y"]}-${String(f[p + "_m"]).padStart(2, "0")}-${String(f[p + "_d"]).padStart(2, "0")}`;
+  return dflt || "";
+}
+function calHidden(p, iso) {
+  const [y, m, d] = iso ? iso.split("-").map(Number) : ["", "", ""];
+  return `<input type="hidden" name="${p}_y" value="${y}" /><input type="hidden" name="${p}_m" value="${m}" /><input type="hidden" name="${p}_d" value="${d}" />`;
+}
+function weekendRange(weeksAhead) {
+  const t = todayISO();
+  const dow = parseISO(t).getDay();
+  if (dow === 0 && !weeksAhead) return [t, t];
+  const sat = addDays(t, ((6 - dow + 7) % 7) + 7 * weeksAhead - (dow === 0 ? 7 : 0));
+  return [sat, addDays(sat, 1)];
+}
+function calendarField(o) {
+  const f = ui.form;
+  const range = o.mode === "range";
+  const s = calVal(o.a, o.start);
+  const e = range ? calVal(o.b, o.end || s) : s;
+  const view = f[o.a + "_view"] || (s || todayISO()).slice(0, 7);
+  const phase = f[o.a + "_phase"] || "start";
+  const [vy, vm] = view.split("-").map(Number);
+  const lead = new Date(vy, vm - 1, 1).getDay();
+  const n = daysInMonth(vy, vm);
+  const t = todayISO();
+  const cells = [];
+  for (let k = 0; k < lead; k++) cells.push(`<span class="cal-blank"></span>`);
+  for (let d = 1; d <= n; d++) {
+    const iso = `${vy}-${String(vm).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const off = iso < o.min || iso > o.max;
+    const cls = ["cal-d"];
+    if (iso === s) cls.push("is-start");
+    if (iso === e) cls.push("is-end");
+    if (range && s && e && iso > s && iso < e) cls.push("in-range");
+    if (iso === t) cls.push("is-today");
+    const picked = iso === s || iso === e || cls.includes("in-range");
+    cells.push(`<button type="button" class="${cls.join(" ")}" data-action="cal-day" data-date="${iso}" ${off ? "disabled" : ""} aria-pressed="${picked}" aria-label="${fmtDay(iso)}">${d}</button>`);
+  }
+  const canPrev = view > o.min.slice(0, 7), canNext = view < o.max.slice(0, 7);
+  let quick = [];
+  if (range) {
+    quick = [[t, t, "Today"], [...weekendRange(0), "This weekend"], [...weekendRange(1), "Next weekend"]];
+  } else if (o.quick) {
+    quick = o.quick.map(([days, label]) => { const d = addDays(t, days); return [d, d, label]; });
+  }
+  quick = quick.filter(([a]) => a >= o.min && a <= o.max);
+  const nDays = s && e ? daysBetween(s, e) + 1 : 0;
+  const summary = !s ? "Tap a date."
+    : range
+      ? `<strong>${s === e ? fmtDay(s) : `${fmtDay(s)} – ${fmtDay(e)}`}</strong> · ${nDays} ${nDays === 1 ? "day" : "days"}${phase === "end" ? `<small>Tap the last day to make it longer, or keep it one day.</small>` : `<small>Tap a new date to start over. Up to 14 days.</small>`}`
+      : `<strong>${fmtDay(s)}</strong>`;
+  return `<div class="cal" data-a="${o.a}" data-b="${o.b || ""}" data-mode="${o.mode}" data-min="${o.min}" data-max="${o.max}" role="group" aria-label="${esc(o.label)}">
+    ${quick.length ? `<div class="cal-quick">${quick.map(([a, b, l]) => `<button type="button" class="chip ${a === s && b === e ? "on" : ""}" data-action="cal-quick" data-s="${a}" data-e="${b}">${l}</button>`).join("")}</div>` : ""}
+    <div class="cal-head">
+      <button type="button" class="cal-nav" data-action="cal-nav" data-dir="-1" ${canPrev ? "" : "disabled"} aria-label="Previous month">‹</button>
+      <strong>${MONTHS[vm - 1]} ${vy}</strong>
+      <button type="button" class="cal-nav" data-action="cal-nav" data-dir="1" ${canNext ? "" : "disabled"} aria-label="Next month">›</button>
+    </div>
+    <div class="cal-grid">${WEEKDAYS.map((w) => `<span class="cal-wd">${w}</span>`).join("")}${cells.join("")}</div>
+    <div class="cal-sum">${summary}</div>
+    ${calHidden(o.a, s)}${range ? calHidden(o.b, e) : ""}
+    <input type="hidden" name="${o.a}_view" value="${view}" /><input type="hidden" name="${o.a}_phase" value="${phase}" />
+  </div>`;
+}
+// Write straight into the hidden inputs before re-rendering (render() reads the form back in)
+function calSet(cal, name, v) { const i = cal.querySelector(`input[name="${name}"]`); if (i) i.value = v; }
+function calSetDate(cal, p, iso) { const [y, m, d] = iso.split("-").map(Number); calSet(cal, p + "_y", y); calSet(cal, p + "_m", m); calSet(cal, p + "_d", d); }
+function calGetDate(cal, p) {
+  const g = (k) => (cal.querySelector(`input[name="${p}_${k}"]`) || {}).value;
+  return g("y") && g("m") && g("d") ? `${g("y")}-${String(g("m")).padStart(2, "0")}-${String(g("d")).padStart(2, "0")}` : "";
+}
+
+// ---------- Demo "Continue with Google" for shoppers ----------
+// The live app would open Google's own sign-in (Google Identity Services, client ID below).
+// In this prototype the account chooser is simulated, and nothing leaves the browser.
+const GOOGLE_CLIENT_ID = "271746184183-15qhpvcujdlt9t5jl03cfonu7475nfoh.apps.googleusercontent.com";
+const GOOGLE_DEMO = [
+  { first: "Beatriz", last: "Lim", email: "beatriz.lim.demo@gmail.com", color: "#3f6b5a" },
+  { first: "Paolo", last: "Reyes", email: "paolo.reyes.demo@gmail.com", color: "#6b3f7a" }
+];
+// Beatriz already joined with Google, so she shows the "returning user" path; Paolo is new
+if (!data.gSeeded) {
+  const g = GOOGLE_DEMO[0];
+  if (!data.accounts.some((a) => a.email.toLowerCase() === g.email)) {
+    const acc = { id: "s9", role: "shopper", first: g.first, middle: "", last: g.last, email: g.email, pw: null, google: true,
+      dob: "2004-05-12", area: "Tetuan", joined: addDays(todayISO(), -40), bio: "Thrift finds and crochet tops.",
+      styles: ["Crochet", "Upcycled"], follows: { m3: addDays(todayISO(), -30), m1: addDays(todayISO(), -12) }, color: g.color };
+    acc.name = fullName(acc);
+    data.accounts.push(acc);
+  }
+  data.gSeeded = true;
+  persist();
+}
+
+function googleBlock() {
+  return `<div class="g-block">
+    <button type="button" class="g-btn" data-action="g-open"><span class="g-mark" aria-hidden="true">G</span>Continue with Google</button>
+    <small class="g-note">For shoppers. Creators log in with email and password.</small>
+  </div>
+  <div class="or-sep"><span>or use your email</span></div>`;
+}
+
+function googleSheet() {
+  const gs = ui.gsheet;
+  const known = data.accounts.filter((a) => a.google && a.role === "shopper" && !GOOGLE_DEMO.some((d) => d.email === a.email));
+  const people = [...GOOGLE_DEMO, ...known.map((a) => ({ first: a.first, last: a.last, email: a.email, color: personColor(a) }))];
+  const has = (email) => data.accounts.some((a) => a.email.toLowerCase() === email.toLowerCase());
+  const v = gs.vals || {};
+  const body = gs.mode === "other"
+    ? `${gs.err ? `<div class="form-error" role="alert">${esc(gs.err)}</div>` : ""}
+      <form id="gOtherForm" novalidate>
+        <div class="field"><label for="goFirst">First name</label><input id="goFirst" name="first" autocomplete="given-name" maxlength="30" value="${esc(v.first || "")}" /></div>
+        <div class="field"><label for="goLast">Last name</label><input id="goLast" name="last" autocomplete="family-name" maxlength="30" value="${esc(v.last || "")}" /></div>
+        <div class="field"><label for="goEmail">Google email</label><input id="goEmail" name="email" type="email" autocomplete="email" placeholder="you@gmail.com" value="${esc(v.email || "")}" /></div>
+        <div class="g-actions"><button type="button" class="btn btn-outline" data-action="g-back">Back</button><button class="btn btn-primary" type="submit">Continue</button></div>
+      </form>`
+    : `<div class="g-list">${people.map((p) => `<button class="g-acct" data-action="g-pick" data-email="${esc(p.email)}">
+        <div class="avatar round" style="background:${p.color}">${esc(initials(p.first + " " + p.last))}</div>
+        <span><strong>${esc(p.first + " " + p.last)}</strong><small>${esc(p.email)}</small></span>
+        <em>${has(p.email) ? "Has an account" : "New"}</em></button>`).join("")}
+        <button class="g-acct" data-action="g-other"><div class="avatar round g-other-ic">＋</div><span><strong>Use another account</strong><small>Type a name and email</small></span></button>
+      </div>`;
+  return `<div class="sheet-backdrop" data-action="close-gsheet">
+    <div class="sheet g-sheet" data-stop role="dialog" aria-label="Choose a Google account">
+      <div class="grab"></div>
+      <div class="g-head"><span class="g-mark big" aria-hidden="true">G</span><div><strong>Choose an account</strong><small>to continue to StyleSync</small></div></div>
+      ${body}
+      <p class="g-demo">🧪 Demo: in the live app this opens Google's own sign-in window. Here it's simulated, and nothing leaves this browser.</p>
+      <button type="button" class="link-btn" data-action="close-gsheet">Cancel</button>
+    </div>
+  </div>`;
+}
+
+function continueWithGoogle(p) {
+  const email = p.email.toLowerCase();
+  const acc = data.accounts.find((a) => a.email.toLowerCase() === email);
+  ui.gsheet = null;
+  if (acc && acc.role === "creator") {
+    ui.view = "login"; ui.params = {}; ui.form = { email };
+    ui.error = "That email belongs to a creator account. Creators log in with their email and password.";
+    ui.errorField = null;
+    return render(true);
+  }
+  if (acc) {
+    if (!acc.google) { acc.google = true; persist(); }
+    return login(acc);
+  }
+  ui.gpending = { first: p.first, last: p.last, email, color: p.color || COLORS[data.accounts.length % COLORS.length] };
+  ui.form = { first: p.first, last: p.last };
+  go("google-finish");
+}
+
+function viewGoogleFinish() {
+  const g = ui.gpending;
+  if (!g) return viewLogin();
+  const f = ui.form;
+  const styles = f.styles || [];
+  return `${topbar("Finish signing up", { back: true })}
+  <main class="screen">
+    <div class="auth-head"><h1>Almost done</h1><p>Google shared your name and email. Add a few details so we can show you pop-ups and shops you'll like.</p></div>
+    <div class="g-card"><div class="avatar round" style="background:${g.color}">${esc(initials(g.first + " " + g.last))}</div>
+      <div><strong>${esc(g.email)}</strong><small><span class="g-mark sm" aria-hidden="true">G</span> Google account · no password needed</small></div></div>
+    ${errorBox()}
+    <form id="googleForm" novalidate>
+      ${nameFields(f)}
+      ${dobField(f, null, "shopper")}
+      <div class="form-group"><span class="group-title">About you</span>
+        <div class="field"><label for="gfArea">Area in Zamboanga City</label><select id="gfArea" name="area">
+          ${AREAS.map((a) => `<option ${f.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        <div class="field"><span class="lbl">Styles you like <span class="opt">(optional)</span></span><div class="chips wrap">
+          ${STYLES.slice(1).map((s) => `<button type="button" class="chip ${styles.includes(s) ? "on" : ""}" data-action="pick-style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>
+      </div>
+      <label class="check-row"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""}/> <span>I agree that this demo saves my account only in this browser, and that StyleSync handles my data under the Data Privacy Act of 2012.</span></label>
+      <button class="btn btn-primary btn-block" type="submit">Create my account</button>
+    </form>
+  </main>`;
+}
+
+// ---------- Events ----------
+$app.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, ds = el.dataset;
+  const cal = el.closest(".cal");
+
+  if (a === "cal-day" && cal) {
+    const d = ds.date;
+    if (cal.dataset.mode === "single") calSetDate(cal, cal.dataset.a, d);
+    else {
+      const A = cal.dataset.a, B = cal.dataset.b;
+      const phaseIn = cal.querySelector(`input[name="${A}_phase"]`);
+      const s = calGetDate(cal, A);
+      if (phaseIn.value === "end" && s && d >= s) {
+        if (daysBetween(s, d) > 13) return toast("A pop-up can run for up to 14 days.");
+        calSetDate(cal, B, d); phaseIn.value = "start";
+      } else {
+        calSetDate(cal, A, d); calSetDate(cal, B, d); phaseIn.value = "end";
+      }
+    }
+    render();
+  } else if (a === "cal-quick" && cal) {
+    calSetDate(cal, cal.dataset.a, ds.s);
+    if (cal.dataset.mode === "range") { calSetDate(cal, cal.dataset.b, ds.e); calSet(cal, cal.dataset.a + "_phase", "start"); }
+    calSet(cal, cal.dataset.a + "_view", ds.s.slice(0, 7));
+    render();
+  } else if (a === "cal-nav" && cal) {
+    const vi = cal.querySelector(`input[name="${cal.dataset.a}_view"]`);
+    let [y, m] = vi.value.split("-").map(Number);
+    m += Number(ds.dir);
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    const nv = `${y}-${String(m).padStart(2, "0")}`;
+    if (nv < cal.dataset.min.slice(0, 7) || nv > cal.dataset.max.slice(0, 7)) return;
+    vi.value = nv;
+    render();
+  } else if (a === "g-open") {
+    ui.gsheet = { mode: "pick" }; render();
+  } else if (a === "close-gsheet") {
+    if (e.target.closest("[data-stop]") && el.classList.contains("sheet-backdrop")) return; // taps inside the sheet
+    ui.gsheet = null; render();
+  } else if (a === "g-other") { ui.gsheet = { mode: "other" }; render(); }
+  else if (a === "g-back") { ui.gsheet = { mode: "pick" }; render(); }
+  else if (a === "g-pick") {
+    const p = GOOGLE_DEMO.find((x) => x.email === ds.email);
+    if (p) return continueWithGoogle(p);
+    const acc = data.accounts.find((x) => x.email === ds.email);
+    if (acc) continueWithGoogle({ first: acc.first, last: acc.last, email: acc.email });
+  }
+});
+
+$app.addEventListener("submit", (e) => {
+  const id = e.target.id;
+  if (id !== "googleForm" && id !== "gOtherForm") return;
+  e.preventDefault();
+  const f = new FormData(e.target);
+
+  if (id === "gOtherForm") {
+    const first = cleanName(f.get("first")), last = cleanName(f.get("last")), email = String(f.get("email") || "").trim().toLowerCase();
+    const err = !first ? "Please enter your first name."
+      : !validName(first) ? "Your first name can only use letters, spaces, hyphens, apostrophes and periods."
+      : !last ? "Please enter your last name."
+      : !validName(last) ? "Your last name can only use letters, spaces, hyphens, apostrophes and periods."
+      : !validEmail(email) ? "Please enter a valid email address." : null;
+    if (err) { ui.gsheet = { mode: "other", err, vals: { first, last, email } }; return render(); }
+    return continueWithGoogle({ first, last, email });
+  }
+
+  if (id === "googleForm") {
+    const g = ui.gpending;
+    const person = checkPerson(f, "shopper");
+    if (person.error) return fail(person.error, person.field);
+    if (!f.get("terms")) return fail("Please tick the box to agree before creating your account.", "terms");
+    if (data.accounts.some((x) => x.email.toLowerCase() === g.email)) return fail("This Google account already has a StyleSync account. Go back and log in.", null);
+    const acc = { id: "s" + Date.now().toString(36), role: "shopper", ...person.value, email: g.email, pw: null, google: true,
+      area: String(f.get("area") || AREAS[0]), joined: isoDate(new Date()), bio: "", styles: ui.form.styles || [], follows: {}, color: g.color };
+    acc.name = fullName(acc);
+    data.accounts.push(acc);
+    ui.gpending = null;
+    login(acc);
   }
 });
 
