@@ -1,22 +1,24 @@
 /* StyleSync app prototype
- * Vanilla JS, no build step, no database. All makers, items, events and
- * accounts below are SAMPLE DATA for demonstration.
- * Accounts, sessions, follows and reservations are saved in this browser's
- * localStorage so every visitor can try the full flow, including sign-up and login.
+ * Vanilla JS, no build step, no database. All makers, pieces, events, venues
+ * and accounts below are SAMPLE DATA for demonstration.
+ * Everything a visitor does (accounts, pop-ups, venues, stock, reservations,
+ * notifications) is saved in this browser's localStorage.
  */
 
 // ---------- Sample data ----------
 const USER_LOC = { name: "WMSU Main Campus", lat: 6.9131, lng: 122.0626 };
 
+const VENUE_TYPES = ["Mall or shopping center", "Café or restaurant", "School or university", "Park or plaza", "Market", "Event venue or hall", "Other public place"];
+
 // Public venues only (never creators' homes). Coordinates are approximate.
-const VENUES = {
-  wmsu: { name: "WMSU Grandstand", area: "Normal Road, Baliwasan", lat: 6.9126, lng: 122.0634 },
-  kcc: { name: "KCC Mall de Zamboanga, Activity Center", area: "Gov. Camins Ave, Canelar", lat: 6.9213, lng: 122.0797 },
-  paseo: { name: "Paseo del Mar", area: "Zone IV, Pueblo", lat: 6.9018, lng: 122.0735 },
-  plaza: { name: "Plaza Pershing", area: "Zone II, Pueblo", lat: 6.9066, lng: 122.0766 },
-  pasonanca: { name: "Pasonanca Park", area: "Pasonanca", lat: 6.9531, lng: 122.0688 },
-  tetuan: { name: "Tetuan café meetup point", area: "Tetuan (public café)", lat: 6.9182, lng: 122.0880 }
-};
+const SEED_VENUES = [
+  { id: "wmsu", name: "WMSU Grandstand", type: "School or university", street: "Normal Road", barangay: "Baliwasan", landmark: "Inside WMSU Main Campus", lat: 6.9126, lng: 122.0634 },
+  { id: "kcc", name: "KCC Mall de Zamboanga, Activity Center", type: "Mall or shopping center", street: "Gov. Camins Avenue", barangay: "Canelar", landmark: "Ground floor activity area", lat: 6.9213, lng: 122.0797 },
+  { id: "paseo", name: "Paseo del Mar", type: "Park or plaza", street: "Valderosa Street", barangay: "Pueblo", landmark: "Beside Fort Pilar", lat: 6.9018, lng: 122.0735 },
+  { id: "plaza", name: "Plaza Pershing", type: "Park or plaza", street: "Gen. Vicente Alvarez Street", barangay: "Pueblo", landmark: "Across City Hall", lat: 6.9066, lng: 122.0766 },
+  { id: "pasonanca", name: "Pasonanca Park", type: "Park or plaza", street: "Pasonanca Road", barangay: "Pasonanca", landmark: "Near the Scout Jamboree area", lat: 6.9531, lng: 122.0688 },
+  { id: "tetuan", name: "Tetuan Café Meetup Point", type: "Café or restaurant", street: "Don Alfaro Street", barangay: "Tetuan", landmark: "Public café, ground floor", lat: 6.9182, lng: 122.088 }
+];
 
 const MAKERS = [
   { id: "m1", name: "Retaso Reworks", style: "Upcycled", color: "#2f4f7a", area: "Tumaga",
@@ -33,57 +35,64 @@ const MAKERS = [
     bio: "Linen and cotton everyday basics, cut and sewn in small batches.", pro: false, since: "2024" }
 ];
 
+// Stock is kept per size: { S: 2, M: 1 }
 const ITEMS = {
   m1: [
-    { id: "i11", name: "Patchwork denim jacket", price: 1200, type: "jacket", sizes: ["S", "M", "L"], stock: 3 },
-    { id: "i12", name: "Retaso tote bag", price: 350, type: "bag", sizes: ["One size"], stock: 8 },
-    { id: "i13", name: "Upcycled denim skirt", price: 650, type: "skirt", sizes: ["S", "M"], stock: 4 }
+    { id: "i11", name: "Patchwork denim jacket", price: 1200, type: "jacket", stock: { S: 1, M: 1, L: 1 } },
+    { id: "i12", name: "Retaso tote bag", price: 350, type: "bag", stock: { "One size": 8 } },
+    { id: "i13", name: "Upcycled denim skirt", price: 650, type: "skirt", stock: { S: 2, M: 2 } }
   ],
   m2: [
-    { id: "i21", name: "Chavacano script tee", price: 450, type: "tee", sizes: ["S", "M", "L", "XL"], stock: 12 },
-    { id: "i22", name: "Heavyweight hoodie", price: 950, type: "hoodie", sizes: ["M", "L", "XL"], stock: 6 },
-    { id: "i23", name: "Boxy pocket tee", price: 420, type: "tee", sizes: ["S", "M", "L"], stock: 9 }
+    { id: "i21", name: "Chavacano script tee", price: 450, type: "tee", stock: { S: 3, M: 4, L: 3, XL: 2 } },
+    { id: "i22", name: "Heavyweight hoodie", price: 950, type: "hoodie", stock: { M: 2, L: 3, XL: 1 } },
+    { id: "i23", name: "Boxy pocket tee", price: 420, type: "tee", stock: { S: 3, M: 3, L: 3 } }
   ],
   m3: [
-    { id: "i31", name: "Crochet halter top", price: 680, type: "top", sizes: ["XS", "S", "M"], stock: 4 },
-    { id: "i32", name: "Bucket hat", price: 380, type: "hat", sizes: ["One size"], stock: 7 },
-    { id: "i33", name: "Granny-square bag", price: 520, type: "bag", sizes: ["One size"], stock: 5 },
-    { id: "i34", name: "Crochet cardigan", price: 1100, type: "jacket", sizes: ["S", "M"], stock: 2 }
+    { id: "i31", name: "Crochet halter top", price: 680, type: "top", stock: { XS: 1, S: 2, M: 1 } },
+    { id: "i32", name: "Bucket hat", price: 380, type: "hat", stock: { "One size": 7 } },
+    { id: "i33", name: "Granny-square bag", price: 520, type: "bag", stock: { "One size": 5 } },
+    { id: "i34", name: "Crochet cardigan", price: 1100, type: "jacket", stock: { S: 1, M: 1 } }
   ],
   m4: [
-    { id: "i41", name: "Vinta sail painted tee", price: 550, type: "tee", sizes: ["S", "M", "L"], stock: 6 },
-    { id: "i42", name: "Hand-painted cap", price: 400, type: "hat", sizes: ["One size"], stock: 10 },
-    { id: "i43", name: "Painted tote", price: 380, type: "bag", sizes: ["One size"], stock: 7 }
+    { id: "i41", name: "Vinta sail painted tee", price: 550, type: "tee", stock: { S: 2, M: 2, L: 2 } },
+    { id: "i42", name: "Hand-painted cap", price: 400, type: "hat", stock: { "One size": 10 } },
+    { id: "i43", name: "Painted tote", price: 380, type: "bag", stock: { "One size": 7 } }
   ],
   m5: [
-    { id: "i51", name: "Butterfly-sleeve blouse", price: 890, type: "top", sizes: ["S", "M", "L"], stock: 5 },
-    { id: "i52", name: "Modern baro top", price: 990, type: "top", sizes: ["M", "L"], stock: 3 },
-    { id: "i53", name: "Wrap skirt", price: 750, type: "skirt", sizes: ["S", "M", "L"], stock: 4 }
+    { id: "i51", name: "Butterfly-sleeve blouse", price: 890, type: "top", stock: { S: 2, M: 2, L: 1 } },
+    { id: "i52", name: "Modern baro top", price: 990, type: "top", stock: { M: 2, L: 1 } },
+    { id: "i53", name: "Wrap skirt", price: 750, type: "skirt", stock: { S: 1, M: 2, L: 1 } }
   ],
   m6: [
-    { id: "i61", name: "Linen button-down", price: 780, type: "shirt", sizes: ["S", "M", "L", "XL"], stock: 8 },
-    { id: "i62", name: "Cotton relaxed tee", price: 320, type: "tee", sizes: ["S", "M", "L", "XL"], stock: 15 },
-    { id: "i63", name: "Linen shorts", price: 520, type: "skirt", sizes: ["S", "M", "L"], stock: 6 }
+    { id: "i61", name: "Linen button-down", price: 780, type: "shirt", stock: { S: 2, M: 2, L: 2, XL: 2 } },
+    { id: "i62", name: "Cotton relaxed tee", price: 320, type: "tee", stock: { S: 4, M: 4, L: 4, XL: 3 } },
+    { id: "i63", name: "Linen shorts", price: 520, type: "skirt", stock: { S: 2, M: 2, L: 2 } }
   ]
 };
 
-// Pop-ups this week. Day is a weekday number (0 = Sunday ... 6 = Saturday).
+// Sample events. `day` is the weekday the event starts (0 = Sunday ... 6 = Saturday);
+// `days` is how many days it runs. Dates are worked out fresh from today on every load.
 const SEED_POPUPS = [
-  { id: "p1", title: "WMSU Org Fair Bazaar", venue: "wmsu", day: 5, start: "10:00", end: "17:00", makers: ["m1", "m3", "m5"] },
-  { id: "p2", title: "Sunset Makers Market", venue: "paseo", day: 6, start: "16:00", end: "21:00", makers: ["m2", "m4", "m6"] },
-  { id: "p3", title: "KCC Weekend Bazaar", venue: "kcc", day: 6, start: "10:00", end: "20:00", makers: ["m1", "m2", "m6"] },
-  { id: "p4", title: "Crochet and Coffee Trunk Show", venue: "tetuan", day: 0, start: "14:00", end: "18:00", makers: ["m3"] },
-  { id: "p5", title: "Pasonanca Sunday Market", venue: "pasonanca", day: 0, start: "07:00", end: "12:00", makers: ["m4", "m5"] },
-  { id: "p6", title: "Plaza Pershing Night Pop-up", venue: "plaza", day: 4, start: "17:00", end: "21:00", makers: ["m2", "m4"] }
+  { id: "p1", title: "WMSU Org Fair Bazaar", venue: "wmsu", day: 3, days: 3, start: "10:00", end: "17:00", makers: ["m1", "m3", "m5"],
+    desc: "Student organizations' fair with a makers' row near the grandstand." },
+  { id: "p2", title: "Sunset Makers Market", venue: "paseo", day: 6, days: 1, start: "16:00", end: "21:00", makers: ["m2", "m4", "m6"],
+    desc: "Open-air evening market by the sea." },
+  { id: "p3", title: "KCC Weekend Bazaar", venue: "kcc", day: 6, days: 2, start: "10:00", end: "20:00", makers: ["m1", "m2", "m6"],
+    desc: "Two-day indoor bazaar at the mall's activity center." },
+  { id: "p4", title: "Crochet and Coffee Trunk Show", venue: "tetuan", day: 0, days: 1, start: "14:00", end: "18:00", makers: ["m3"],
+    desc: "Try on crochet pieces over coffee." },
+  { id: "p5", title: "Pasonanca Sunday Market", venue: "pasonanca", day: 0, days: 1, start: "07:00", end: "12:00", makers: ["m4", "m5"],
+    desc: "Morning market near the park entrance." },
+  { id: "p6", title: "Plaza Pershing Night Pop-up", venue: "plaza", day: 4, days: 2, start: "17:00", end: "21:00", makers: ["m2", "m4"],
+    desc: "Thursday and Friday night pop-up at the plaza." }
 ];
-
-
 const STYLES = ["All", "Upcycled", "Streetwear", "Crochet", "Hand-painted", "Filipiniana-inspired", "Basics"];
-const AREAS = ["Baliwasan", "Canelar", "Guiwan", "Pasonanca", "Pueblo", "San Jose", "Sta. Maria", "Sta. Catalina", "Tetuan", "Tumaga", "Putik", "Other"];
+const AREAS = ["Ayala", "Baliwasan", "Boalan", "Cabatangan", "Calarian", "Camino Nuevo", "Canelar", "Divisoria", "Guiwan", "Lunzuran", "Mercedes", "Pasonanca", "Pueblo", "Putik", "Recodo", "San Jose", "San Roque", "Sinunuc", "Sta. Barbara", "Sta. Catalina", "Sta. Maria", "Talon-Talon", "Tetuan", "Tugbungan", "Tumaga", "Other"];
 const ITEM_TYPES = [["tee", "T-shirt"], ["shirt", "Button-down"], ["top", "Top or blouse"], ["hoodie", "Hoodie"], ["jacket", "Jacket or cardigan"], ["skirt", "Skirt or shorts"], ["bag", "Bag"], ["hat", "Hat or cap"]];
 const SIZES = ["XS", "S", "M", "L", "XL", "One size"];
 const COLORS = ["#2f4f7a", "#b81d24", "#ee6326", "#7a4a2f", "#3f6b5a", "#6b3f7a", "#1b2838", "#a0522d"];
-const STORE_KEY = "stylesync-demo-v2";
+const STORE_KEY = "stylesync-demo-v3";
+const OLD_STORE_KEY = "stylesync-demo-v2";
 const DEMO_PW = "demo1234";
 
 // ---------- Demo password hashing ----------
@@ -190,38 +199,124 @@ function fmtMonth(iso) {
   return `${MON[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+
+// ---------- More date helpers ----------
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const todayISO = () => isoDate(new Date());
+function addDays(iso, n) {
+  const d = parseISO(iso);
+  d.setDate(d.getDate() + n);
+  return isoDate(d);
+}
+function daysBetween(a, b) {
+  return Math.round((parseISO(b) - parseISO(a)) / 86400000);
+}
+function daysInMonth(y, m) { // m is 1-12
+  return new Date(y, m, 0).getDate();
+}
+function nowHHMM() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+function datesInRange(a, b) {
+  const out = [];
+  for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+function fmtRange(a, b) {
+  if (a === b) return fmtDay(a);
+  const A = parseISO(a), B = parseISO(b);
+  if (A.getMonth() === B.getMonth()) return `${DAY[A.getDay()]}–${DAY[B.getDay()]}, ${MON[A.getMonth()]} ${A.getDate()}–${B.getDate()}`;
+  return `${DAY[A.getDay()]}, ${MON[A.getMonth()]} ${A.getDate()} – ${DAY[B.getDay()]}, ${MON[B.getMonth()]} ${B.getDate()}`;
+}
+
 // ---------- State ----------
+function seedVenues() {
+  return SEED_VENUES.map((v) => ({ ...v, status: "approved", addedBy: null }));
+}
+function seedReservations() {
+  const sat = isoDate(nextDateForDay(6));
+  const wed = isoDate(nextDateForDay(3));
+  const lastSun = addDays(isoDate(nextDateForDay(0)), -7);
+  return [
+    { code: "SS-4821", itemId: "i31", makerId: "m3", size: "S", popupId: "p1", pickupDate: wed, shopperId: "s2", name: "Ana L. Reyes", status: "reserved", createdAt: addDays(todayISO(), -1) },
+    { code: "SS-3307", itemId: "i32", makerId: "m3", size: "One size", popupId: "p4", pickupDate: lastSun, shopperId: "s3", name: "Joy Mendoza", status: "picked", createdAt: addDays(lastSun, -3) },
+    { code: "SS-5190", itemId: "i33", makerId: "m3", size: "One size", popupId: "p4", pickupDate: lastSun, shopperId: "s5", name: "Rhea G. Lim", status: "picked", createdAt: addDays(lastSun, -2) },
+    { code: "SS-6012", itemId: "i32", makerId: "m3", size: "One size", popupId: "p4", pickupDate: lastSun, shopperId: "s6", name: "Kenji Tan", status: "noshow", createdAt: addDays(lastSun, -2) },
+    { code: "SS-2648", itemId: "i41", makerId: "m4", size: "M", popupId: "p2", pickupDate: sat, shopperId: "s1", name: "Crystal S. Dela Cruz", status: "reserved", createdAt: addDays(todayISO(), -2) }
+  ];
+}
 function defaultState() {
-  const p1 = isoDate(nextDateForDay(5));
-  const p4 = isoDate(nextDateForDay(0));
   const accounts = [
     ...SEED_SHOPPERS.map((s) => ({ ...s, role: "shopper", pw: hashPw(s.email, DEMO_PW), sample: true })),
     ...SEED_CREATORS.map((c) => ({ ...c, role: "creator", pw: hashPw(c.email, DEMO_PW), sample: true }))
   ];
   return {
+    version: 3,
     session: null,
     accounts,
-    makers: MAKERS.map((m) => ({ ...m, verified: true })),
+    makers: MAKERS.map((m) => ({ ...m, verified: true, featured: null })),
     items: JSON.parse(JSON.stringify(ITEMS)),
-    reservations: [
-      { code: "SS-4821", itemId: "i31", makerId: "m3", size: "S", popupId: "p1", shopperId: "s2", name: "Ana Reyes", status: "reserved", date: p1 },
-      { code: "SS-3307", itemId: "i32", makerId: "m3", size: "One size", popupId: "p4", shopperId: "s3", name: "Joy Mendoza", status: "picked", date: p4 },
-      { code: "SS-5190", itemId: "i33", makerId: "m3", size: "One size", popupId: "p4", shopperId: "s5", name: "Rhea Lim", status: "picked", date: p4 },
-      { code: "SS-2648", itemId: "i41", makerId: "m4", size: "M", popupId: "p2", shopperId: "s1", name: "Crystal Dela Cruz", status: "picked", date: isoDate(nextDateForDay(6)) }
-    ],
-    creatorPopups: [],
-    inventory: {}
+    venues: seedVenues(),
+    popups: [],          // pop-ups created by creators (fixed dates)
+    joins: {},           // popupId -> makerIds that joined an event they didn't create
+    leaves: {},          // popupId -> makerIds that left a sample event
+    reservations: seedReservations(),
+    notifs: [],
+    views: { m3: 46, m1: 88, m4: 61 } // shop page views (sample counts)
   };
 }
-let saved;
-try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
+
+// Bring data saved by the previous version (v2) forward, so test accounts survive the update
+function migrateV2(old) {
+  const d = defaultState();
+  if (Array.isArray(old.accounts)) d.accounts = old.accounts;
+  d.session = old.session || null;
+  if (Array.isArray(old.makers)) d.makers = old.makers.map((m) => ({ featured: null, ...m }));
+  if (old.items) {
+    const inv = old.inventory || {};
+    d.items = {};
+    Object.entries(old.items).forEach(([mid, list]) => {
+      d.items[mid] = list.map((it) => {
+        if (it.stock && typeof it.stock === "object") return it;
+        const seeded = (ITEMS[mid] || []).find((x) => x.id === it.id);
+        if (seeded && inv[it.id] == null) return { ...it, stock: { ...seeded.stock } };
+        const total = inv[it.id] != null ? inv[it.id] : it.stock || 0;
+        const sizes = it.sizes && it.sizes.length ? it.sizes : ["One size"];
+        const stock = {};
+        sizes.forEach((z, i) => { stock[z] = Math.floor(total / sizes.length) + (i < total % sizes.length ? 1 : 0); });
+        const { sizes: _s, ...rest } = it;
+        return { ...rest, stock };
+      });
+    });
+  }
+  if (Array.isArray(old.creatorPopups)) {
+    d.popups = old.creatorPopups.map((p) => ({ id: p.id, title: p.title, venue: p.venue, startDate: p.date, endDate: p.date, start: p.start, end: p.end,
+      makers: p.makers, createdBy: p.makers[0], status: "active", desc: "" }));
+  }
+  if (Array.isArray(old.reservations)) {
+    const known = new Set(d.reservations.map((r) => r.code));
+    old.reservations.filter((r) => !known.has(r.code) && r.shopperId).forEach((r) => {
+      d.reservations.push({ ...r, pickupDate: r.pickupDate || r.date || todayISO(), createdAt: r.createdAt || todayISO() });
+    });
+  }
+  return d;
+}
+
+let saved = null;
+try {
+  saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+  if (!saved) {
+    const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY) || "null");
+    if (old) saved = migrateV2(old);
+  }
+} catch (e) { saved = null; }
 const data = Object.assign(defaultState(), saved || {});
 function persist() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {
-    if (typeof toast === "function" && ui) toast("Browser storage is full. Try a smaller photo.");
+    if (typeof toast === "function" && typeof ui !== "undefined") toast("Browser storage is full. Try a smaller photo.");
   }
 }
-
 // ---------- Names and birthdays ----------
 const cleanName = (s) => String(s || "").trim().replace(/\s+/g, " ");
 const validName = (s) => /^[\p{L}][\p{L} .'\-]*$/u.test(s) && s.length <= 30;
@@ -284,9 +379,10 @@ const ui = {
   errorField: null
 };
 
+
 // ---------- Helpers ----------
 const $app = document.getElementById("app");
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const peso = (n) => "₱" + Number(n).toLocaleString("en-PH");
 const maker = (id) => data.makers.find((m) => m.id === id);
 const itemsOf = (makerId) => data.items[makerId] || [];
@@ -294,6 +390,7 @@ const item = (makerId, itemId) => itemsOf(makerId).find((i) => i.id === itemId);
 const initials = (name) => name.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const isPro = (m) => !!(m && m.pro);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
 function km(a, b) {
   const R = 6371, toRad = (x) => (x * Math.PI) / 180;
@@ -301,35 +398,134 @@ function km(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-function stockOf(it) {
-  return data.inventory[it.id] != null ? data.inventory[it.id] : it.stock;
+
+// ---------- Venues ----------
+const venue = (id) => data.venues.find((v) => v.id === id);
+const venueAddress = (v) => [v.street, v.barangay !== "Other" ? v.barangay : "", "Zamboanga City"].filter(Boolean).join(", ");
+// Venues a creator can pick: every approved venue, plus the ones they added that are still in review
+function venuesFor(makerId) {
+  return data.venues.filter((v) => v.status === "approved" || v.addedBy === makerId).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Every pop-up, including unverified makers' (used for the creator's own dashboard)
-function everyPopup() {
-  const seeded = SEED_POPUPS.map((p) => ({ ...p, date: isoDate(nextDateForDay(p.day)) }));
-  const mine = data.creatorPopups.map((p) => ({ ...p, isNew: true }));
-  return [...seeded, ...mine].map((p) => ({ ...p, distance: km(USER_LOC, VENUES[p.venue]) }));
+// ---------- Stock (kept per size) ----------
+const sizesOf = (it) => SIZES.filter((z) => it.stock && it.stock[z] != null);
+const stockLeft = (it, size) => (it.stock && it.stock[size]) || 0;
+const totalStock = (it) => sizesOf(it).reduce((n, z) => n + stockLeft(it, z), 0);
+function changeStock(makerId, itemId, size, delta) {
+  const it = item(makerId, itemId);
+  if (!it) return;
+  it.stock[size] = Math.max(0, stockLeft(it, size) + delta);
 }
-// What shoppers see: only pop-ups with at least one verified maker, listing verified makers only
-function allPopups() {
+const activeRes = (r) => r.status === "reserved";
+const reservedCount = (it, size) => data.reservations.filter((r) => r.itemId === it.id && activeRes(r) && (!size || r.size === size)).length;
+
+// ---------- Pop-ups ----------
+// Sample events get fresh dates every load; creator pop-ups keep the dates they were given.
+function seededPopups() {
+  return SEED_POPUPS.map((p) => {
+    const startDate = isoDate(nextDateForDay(p.day));
+    return { id: p.id, title: p.title, venue: p.venue, startDate, endDate: addDays(startDate, p.days - 1), start: p.start, end: p.end,
+      makers: p.makers, createdBy: null, status: "active", desc: p.desc, sample: true };
+  });
+}
+function makersOf(p) {
+  const joined = data.joins[p.id] || [];
+  const left = data.leaves[p.id] || [];
+  return [...new Set([...p.makers, ...joined])].filter((id) => !left.includes(id) && maker(id));
+}
+function everyPopup() {
+  return [...seededPopups(), ...data.popups].map((p) => {
+    const v = venue(p.venue);
+    return { ...p, makers: makersOf(p), distance: v ? km(USER_LOC, v) : 0 };
+  });
+}
+const popupById = (id) => everyPopup().find((p) => p.id === id);
+// Ends today but closing time already passed counts as over
+function isOver(p) {
+  const t = todayISO();
+  return p.endDate < t || (p.endDate === t && p.end <= nowHHMM());
+}
+const isUpcoming = (p) => p.status === "active" && !isOver(p);
+const isToday = (p) => p.startDate <= todayISO() && todayISO() <= p.endDate;
+const isLiveNow = (p) => isToday(p) && p.start <= nowHHMM() && nowHHMM() < p.end;
+// Next day a shopper can still go: today if it hasn't closed yet, otherwise the next day in range
+function nextOpenDay(p) {
+  const t = todayISO();
+  if (p.startDate > t) return p.startDate;
+  if (p.end > nowHHMM()) return t;
+  return addDays(t, 1) <= p.endDate ? addDays(t, 1) : null;
+}
+function pickupDays(p) {
+  const first = nextOpenDay(p);
+  return first ? datesInRange(first, p.endDate) : [];
+}
+// Why a pop-up isn't on the shopper map (for the creator's own view)
+function hiddenReason(p) {
+  const v = venue(p.venue);
+  if (p.status === "cancelled") return "Cancelled";
+  if (isOver(p)) return "Ended";
+  if (!v || v.status !== "approved") return "Venue in review";
+  if (!p.makers.some((id) => maker(id).verified)) return "Shop not verified yet";
+  return null;
+}
+// What shoppers see: upcoming pop-ups at approved venues, listing verified makers only
+function visiblePopups() {
   return everyPopup()
-    .map((p) => ({ ...p, makers: p.makers.filter((id) => maker(id) && maker(id).verified) }))
+    .filter((p) => isUpcoming(p) && venue(p.venue) && venue(p.venue).status === "approved")
+    .map((p) => ({ ...p, makers: p.makers.filter((id) => maker(id).verified) }))
     .filter((p) => p.makers.length);
 }
+const sortKey = (p) => (nextOpenDay(p) || p.startDate) + p.start;
 function rankedPopups() {
-  let list = allPopups();
+  let list = visiblePopups();
   if (ui.style !== "All") list = list.filter((p) => p.makers.some((id) => maker(id).style === ui.style));
-  const byDate = (a, b) => (a.date + a.start).localeCompare(b.date + b.start);
-  list.sort(ui.sort === "distance" ? (a, b) => a.distance - b.distance || byDate(a, b) : (a, b) => byDate(a, b) || a.distance - b.distance);
+  list.sort(ui.sort === "distance" ? (a, b) => a.distance - b.distance || sortKey(a).localeCompare(sortKey(b)) : (a, b) => sortKey(a).localeCompare(sortKey(b)) || a.distance - b.distance);
   return list;
 }
 function popupsForMaker(id, includeHidden = false) {
-  return (includeHidden ? everyPopup() : allPopups())
-    .filter((p) => p.makers.includes(id))
-    .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const list = includeHidden ? everyPopup().filter((p) => p.makers.includes(id)) : visiblePopups().filter((p) => p.makers.includes(id));
+  return list.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+}
+// Two pop-ups clash when their dates overlap and their daily hours overlap
+function clashes(a, b) {
+  return a.startDate <= b.endDate && b.startDate <= a.endDate && a.start < b.end && b.start < a.end;
+}
+function clashFor(makerId, draft, ignoreId) {
+  return everyPopup().find((p) => p.id !== ignoreId && p.status === "active" && !isOver(p) && p.makers.includes(makerId) && clashes(p, draft));
 }
 
+// ---------- Reservations ----------
+// A reservation whose pickup day has passed without being marked becomes "overdue" for the creator
+function resState(r) {
+  if (r.status === "reserved") return r.pickupDate < todayISO() ? "overdue" : "reserved";
+  return r.status;
+}
+const RES_LABEL = { reserved: "Reserved", overdue: "Pickup day passed", picked: "Picked up", noshow: "Not picked up", cancelled: "Cancelled",
+  "maker-cancelled": "Cancelled by maker", "popup-cancelled": "Pop-up cancelled" };
+function endReservation(r, status) {
+  if (activeRes(r) && status !== "picked") changeStock(r.makerId, r.itemId, r.size, +1);
+  r.status = status;
+  r.closedAt = todayISO();
+}
+
+// ---------- Notifications ----------
+function notify(accountIds, text, view, params) {
+  [...new Set(accountIds)].filter(Boolean).forEach((to) => {
+    data.notifs.unshift({ id: uid("n"), to, text, view: view || null, params: params || {}, at: new Date().toISOString(), read: false });
+  });
+  data.notifs = data.notifs.slice(0, 300);
+}
+const creatorAccountOf = (makerId) => { const a = data.accounts.find((x) => x.role === "creator" && x.makerId === makerId); return a ? a.id : null; };
+const unreadCount = () => (me() ? data.notifs.filter((n) => n.to === me().id && !n.read).length : 0);
+function timeAgo(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return Math.floor(s / 86400) + " d ago";
+}
+
+// ---------- Navigation ----------
 function go(view, params = {}) {
   ui.history.push({ view: ui.view, params: ui.params });
   ui.view = view;
@@ -358,9 +554,9 @@ function toast(msg) {
   render();
   clearTimeout(toast.t);
   // Remove the toast without re-rendering, so nothing the user is typing gets reset
-  toast.t = setTimeout(() => { ui.toast = null; const t = $app.querySelector(".toast"); if (t) t.remove(); }, 2400);
+  toast.t = setTimeout(() => { ui.toast = null; const t = $app.querySelector(".toast"); if (t) t.remove(); }, 2600);
 }
-// Guests can browse, but following and reserving need an account
+// Guests can browse, but following and reserving need a shopper account
 function requireShopper(reason) {
   if (role() === "shopper") return true;
   if (role() === "creator") { toast("Log in with a shopper account to " + reason); return false; }
@@ -390,16 +586,19 @@ function avatar(m, cls = "") {
     : `<div class="avatar ${cls}" style="background:${m.color}">${esc(initials(m.name))}</div>`;
 }
 
+
 // ---------- Stylized map ----------
 const BOUNDS = { minLat: 6.897, maxLat: 6.959, minLng: 122.05, maxLng: 122.1 };
 const MW = 400, MH = 340;
 function proj(lat, lng) {
-  // Stylized projection: slightly compressed north-south so the whole city fits the card
   const x = ((lng - BOUNDS.minLng) / (BOUNDS.maxLng - BOUNDS.minLng)) * MW;
   const y = ((BOUNDS.maxLat - lat) / (BOUNDS.maxLat - BOUNDS.minLat)) * MH;
   return [x, y];
 }
-function mapSVG(popups) {
+function unproj(x, y) {
+  return { lat: BOUNDS.maxLat - (y / MH) * (BOUNDS.maxLat - BOUNDS.minLat), lng: BOUNDS.minLng + (x / MW) * (BOUNDS.maxLng - BOUNDS.minLng) };
+}
+function mapBase() {
   const water = [
     [6.9062, 122.05], [6.9045, 122.058], [6.903, 122.066], [6.9005, 122.072], [6.9003, 122.078],
     [6.9025, 122.085], [6.907, 122.092], [6.912, 122.1]
@@ -415,38 +614,54 @@ function mapSVG(popups) {
     ["BALIWASAN", 6.909, 122.054], ["PUEBLO", 6.911, 122.0805], ["CANELAR", 6.926, 122.074],
     ["TETUAN", 6.922, 122.091], ["STA. MARIA", 6.94, 122.078], ["PASONANCA", 6.949, 122.058], ["BASILAN STRAIT", 6.8985, 122.088]
   ];
+  return `<rect width="${MW}" height="${MH}" fill="#efe7d8"/>
+    <g fill="#e6dccb">${[[40, 40, 70, 40], [150, 20, 90, 50], [270, 60, 80, 45], [60, 130, 60, 40], [300, 150, 70, 40], [170, 110, 60, 50]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>`).join("")}</g>
+    <path d="${waterPath}" fill="#cfdde6"/>
+    <path d="M${water.map((p) => p.join(" ")).join(" L")}" stroke="#b9cbd6" stroke-width="2" fill="none"/>
+    ${roads.map((d) => `<path d="${d}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}
+    ${labels.map(([t, la, ln]) => { const [x, y] = proj(la, ln); return `<text x="${x}" y="${y}" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="${t.includes("STRAIT") ? "#7f9bb0" : "#b3a68f"}">${t}</text>`; }).join("")}`;
+}
+function youMarker() {
+  const [ux, uy] = proj(USER_LOC.lat, USER_LOC.lng);
+  return `<g transform="translate(${ux} ${uy})"><circle r="14" fill="rgba(27,40,56,0.15)"/><circle r="6" fill="#1b2838" stroke="#fff" stroke-width="2.5"/></g>
+    <text x="${ux - 58}" y="${uy + 20}" font-size="8.5" font-weight="700" fill="#1b2838">YOU · WMSU</text>`;
+}
+const pinPath = (fill) => `<path d="M0 4 C-9 -6 -10 -12 -10 -15 A10 10 0 1 1 10 -15 C10 -12 9 -6 0 4 Z" fill="${fill}" stroke="#fff" stroke-width="2"/>`;
+
+function mapSVG(popups) {
   const ranked = popups.map((p) => p.id);
   const byVenue = {};
   popups.forEach((p) => { (byVenue[p.venue] = byVenue[p.venue] || []).push(p); });
-
   let pins = "";
   Object.entries(byVenue).forEach(([vid, list]) => {
-    const [x, y] = proj(VENUES[vid].lat, VENUES[vid].lng);
+    const v = venue(vid);
+    if (!v) return;
+    const [x, y] = proj(v.lat, v.lng);
     const first = list[0];
     const n = ranked.indexOf(first.id) + 1;
     const active = list.some((p) => p.id === ui.activePin);
-    const fresh = list.some((p) => p.isNew);
+    const live = list.some(isLiveNow);
     pins += `<g class="pin ${active ? "active" : ""}" data-action="pin" data-id="${first.id}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" role="button" aria-label="${esc(first.title)}">
-      <circle class="halo" r="16"/>
-      <path d="M0 4 C-9 -6 -10 -12 -10 -15 A10 10 0 1 1 10 -15 C10 -12 9 -6 0 4 Z" fill="${fresh ? "#ee6326" : "#b81d24"}" stroke="#fff" stroke-width="2"/>
+      <circle class="halo" r="16"/>${pinPath(live ? "#1f7a4d" : "#b81d24")}
       <text y="-11.5" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${list.length > 1 ? n + "+" : n}</text>
     </g>`;
   });
-  const [ux, uy] = proj(USER_LOC.lat, USER_LOC.lng);
-  return `<svg viewBox="0 0 ${MW} ${MH}" role="img" aria-label="Map of pop-ups near ${esc(USER_LOC.name)}">
-    <rect width="${MW}" height="${MH}" fill="#efe7d8"/>
-    <g fill="#e6dccb">${[[40, 40, 70, 40], [150, 20, 90, 50], [270, 60, 80, 45], [60, 130, 60, 40], [300, 150, 70, 40], [170, 110, 60, 50]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>`).join("")}</g>
-    <path d="${waterPath}" fill="#cfdde6"/>
-    <path d="${water.length ? "M" + water.map((p) => p.join(" ")).join(" L") : ""}" stroke="#b9cbd6" stroke-width="2" fill="none"/>
-    ${roads.map((d) => `<path d="${d}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}
-    ${labels.map(([t, la, ln]) => { const [x, y] = proj(la, ln); return `<text x="${x}" y="${y}" font-size="8.5" font-weight="700" letter-spacing="1.2" fill="${t.includes("STRAIT") ? "#7f9bb0" : "#b3a68f"}">${t}</text>`; }).join("")}
-    <g transform="translate(${ux} ${uy})"><circle r="14" fill="rgba(27,40,56,0.15)"/><circle r="6" fill="#1b2838" stroke="#fff" stroke-width="2.5"/></g>
-    <text x="${ux - 58}" y="${uy + 20}" font-size="8.5" font-weight="700" fill="#1b2838">YOU · WMSU</text>
-    ${pins}
-  </svg>`;
+  return `<svg viewBox="0 0 ${MW} ${MH}" role="img" aria-label="Map of pop-ups near ${esc(USER_LOC.name)}">${mapBase()}${youMarker()}${pins}</svg>`;
 }
 
-
+// Map used when a creator adds a new public place: tap to drop the pin
+function pickMapSVG(lat, lng) {
+  const known = data.venues.filter((v) => v.status === "approved").map((v) => {
+    const [x, y] = proj(v.lat, v.lng);
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" opacity="0.45"><circle r="5" fill="#1b2838"/></g>`;
+  }).join("");
+  let pin = "";
+  if (lat != null && lng != null && lat !== "" && lng !== "") {
+    const [x, y] = proj(Number(lat), Number(lng));
+    pin = `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${pinPath("#ee6326")}</g>`;
+  }
+  return `<svg viewBox="0 0 ${MW} ${MH}" class="pick-map" data-action="pick-map" role="img" aria-label="Tap the map to place the pin">${mapBase()}${known}${pin}</svg>`;
+}
 function personColor(acc) {
   if (acc.color) return acc.color;
   const m = acc.makerId && maker(acc.makerId);
@@ -469,14 +684,17 @@ function avatarStack(accs) {
     : `<span style="background:${personColor(a)}">${esc(initials(a.first ? a.first + " " + a.last : a.name))}</span>`).join("")}</span>`;
 }
 
+
 // ---------- Views ----------
 function topbar(title, opts = {}) {
   const left = opts.back
     ? `<button class="icon-btn" data-action="back" aria-label="Back">←</button>`
     : `<a href="../" class="logo-link" title="Go to the StyleSync website" aria-label="Go to the StyleSync website"><img src="Assets/STYLESYNCLOGO.png" alt="" class="mini-logo" /></a>`;
   const u = me();
+  const n = unreadCount();
   const right = u
-    ? `<button class="me-btn" data-action="tab" data-view="profile" aria-label="My profile">${personAvatar(u, "xs")}</button>`
+    ? `<div class="top-actions"><button class="bell" data-action="go" data-view="notifications" aria-label="Notifications${n ? `, ${n} unread` : ""}">🔔${n ? `<span class="dot">${n > 9 ? "9+" : n}</span>` : ""}</button>
+       <button class="me-btn" data-action="tab" data-view="profile" aria-label="My profile">${personAvatar(u, "xs")}</button></div>`
     : `<span class="demo-pill">Demo</span>`;
   return `<header class="topbar">${left}<h2>${title}${opts.sub ? `<span class="sub">${opts.sub}</span>` : ""}</h2>${right}</header>`;
 }
@@ -485,20 +703,97 @@ function tabbar() {
   const r = role();
   const u = me();
   const myRes = u ? data.reservations.filter((x) => x.shopperId === u.id && x.status === "reserved").length : 0;
-  const creatorPending = r === "creator" ? data.reservations.filter((x) => x.makerId === myMakerId() && x.status === "reserved").length : 0;
+  const mid = myMakerId();
+  const creatorPending = mid ? data.reservations.filter((x) => x.makerId === mid && x.status === "reserved").length : 0;
   const tabs = r === "creator"
-    ? [["creator-home", "▦", "Dashboard", creatorPending], ["creator-new", "＋", "New pop-up", 0], ["creator-pro", "★", "Pro", 0], ["profile", "☺", "Profile", 0]]
+    ? [["creator-home", "▦", "Dashboard", creatorPending], ["creator-popups", "📍", "Pop-ups", 0], ["creator-pieces", "👕", "Pieces", 0], ["creator-pro", "★", "Pro", 0], ["profile", "☺", "Profile", 0]]
     : r === "shopper"
       ? [["explore", "◎", "Explore", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes], ["profile", "☺", "Profile", 0]]
       : [["explore", "◎", "Explore", 0], ["login", "→", "Log in", 0], ["signup", "＋", "Sign up", 0]];
-  const map = { popup: "explore", maker: "explore", followers: r === "creator" ? "creator-home" : "explore", user: r === "creator" ? "creator-home" : "explore",
-    "edit-profile": "profile", "change-password": "profile", "delete-account": "profile", "creator-item": "creator-pro", reserved: "reservations" };
+  const map = {
+    popup: r === "creator" ? "creator-popups" : "explore", maker: r === "creator" ? "creator-pieces" : "explore",
+    followers: r === "creator" ? "profile" : "explore", user: r === "creator" ? "creator-home" : "explore",
+    "edit-profile": "profile", "change-password": "profile", "delete-account": "profile", reserved: "reservations",
+    "popup-form": "creator-popups", "venue-form": "creator-popups", "creator-join": "creator-popups", "popup-cancel": "creator-popups",
+    "piece-form": "creator-pieces", "picklist": "creator-pro"
+  };
   const current = map[ui.view] || ui.view;
-  return `<nav class="tabbar" aria-label="App sections">${tabs.map(([v, i, l, c]) =>
+  return `<nav class="tabbar ${tabs.length > 4 ? "five" : ""}" aria-label="App sections">${tabs.map(([v, i, l, c]) =>
     `<button class="tab ${current === v ? "active" : ""}" data-action="tab" data-view="${v}">
       <span class="ti" aria-hidden="true">${i}</span>${l}${c ? `<span class="count">${c}</span>` : ""}</button>`).join("")}</nav>`;
 }
 
+// ----- Broken-down date and time fields -----
+// Dates are entered as Month / Day / Year and times as Hour / Minute / AM-PM,
+// the same way names are split into first / middle / last.
+function dateParts(prefix, iso, opts = {}) {
+  const f = ui.form;
+  const [y0, m0, d0] = iso ? iso.split("-").map(Number) : [null, null, null];
+  const y = f[prefix + "_y"] != null ? Number(f[prefix + "_y"]) : y0;
+  const m = f[prefix + "_m"] != null ? Number(f[prefix + "_m"]) : m0;
+  const d = f[prefix + "_d"] != null ? Number(f[prefix + "_d"]) : d0;
+  const years = [];
+  if (opts.descending) for (let k = opts.maxYear; k >= opts.minYear; k--) years.push(k);
+  else for (let k = opts.minYear; k <= opts.maxYear; k++) years.push(k);
+  const maxDay = y && m ? daysInMonth(y, m) : 31;
+  const days = [];
+  for (let k = 1; k <= maxDay; k++) days.push(k);
+  return `<div class="date-parts" role="group" aria-label="${esc(opts.label || "Date")}">
+    <div class="field dp-m"><label for="${prefix}_m">Month</label><select id="${prefix}_m" name="${prefix}_m" data-action="date-part">
+      <option value="">Month</option>${MONTHS.map((nm, i) => `<option value="${i + 1}" ${m === i + 1 ? "selected" : ""}>${nm}</option>`).join("")}</select></div>
+    <div class="field dp-d"><label for="${prefix}_d">Day</label><select id="${prefix}_d" name="${prefix}_d">
+      <option value="">Day</option>${days.map((k) => `<option value="${k}" ${d === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+    <div class="field dp-y"><label for="${prefix}_y">Year</label><select id="${prefix}_y" name="${prefix}_y" data-action="date-part">
+      <option value="">Year</option>${years.map((k) => `<option value="${k}" ${y === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+  </div>`;
+}
+// Returns { iso } or { error, field }
+function readDate(f, prefix, label) {
+  const m = Number(f.get(prefix + "_m")), d = Number(f.get(prefix + "_d")), y = Number(f.get(prefix + "_y"));
+  if (!m) return { error: `Please choose the month for the ${label}.`, field: prefix + "_m" };
+  if (!d) return { error: `Please choose the day for the ${label}.`, field: prefix + "_d" };
+  if (!y) return { error: `Please choose the year for the ${label}.`, field: prefix + "_y" };
+  if (d > daysInMonth(y, m)) return { error: `${MONTHS[m - 1]} ${y} only has ${daysInMonth(y, m)} days.`, field: prefix + "_d" };
+  return { iso: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` };
+}
+function timeParts(prefix, hhmm, label) {
+  const f = ui.form;
+  let [H, M] = (hhmm || "").split(":").map(Number);
+  let h12 = isNaN(H) ? null : ((H + 11) % 12) + 1;
+  let ap = isNaN(H) ? null : H >= 12 ? "PM" : "AM";
+  if (f[prefix + "_h"] != null) h12 = Number(f[prefix + "_h"]);
+  if (f[prefix + "_min"] != null) M = Number(f[prefix + "_min"]);
+  if (f[prefix + "_ap"] != null) ap = f[prefix + "_ap"];
+  return `<div class="time-parts" role="group" aria-label="${esc(label)}">
+    <div class="field"><label for="${prefix}_h">Hour</label><select id="${prefix}_h" name="${prefix}_h">
+      ${[...Array(12)].map((_, i) => i + 1).map((k) => `<option value="${k}" ${h12 === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+    <div class="field"><label for="${prefix}_min">Minute</label><select id="${prefix}_min" name="${prefix}_min">
+      ${[0, 15, 30, 45].map((k) => `<option value="${k}" ${M === k ? "selected" : ""}>${String(k).padStart(2, "0")}</option>`).join("")}</select></div>
+    <div class="field"><label for="${prefix}_ap">AM / PM</label><select id="${prefix}_ap" name="${prefix}_ap">
+      <option ${ap === "AM" ? "selected" : ""}>AM</option><option ${ap === "PM" ? "selected" : ""}>PM</option></select></div>
+  </div>`;
+}
+function readTime(f, prefix) {
+  let h = Number(f.get(prefix + "_h")) % 12;
+  if (f.get(prefix + "_ap") === "PM") h += 12;
+  return `${String(h).padStart(2, "0")}:${String(Number(f.get(prefix + "_min"))).padStart(2, "0")}`;
+}
+
+// ----- Notifications -----
+function viewNotifications() {
+  const u = me();
+  if (!u) return viewLogin();
+  const list = data.notifs.filter((n) => n.to === u.id);
+  const html = `${topbar("Notifications", { back: true })}
+  <main class="screen">
+    ${list.length ? list.map((n) => `<button class="notif ${n.read ? "" : "unread"}" ${n.view ? `data-action="open-notif" data-id="${n.id}"` : "disabled"}>
+      <span class="nt">${esc(n.text)}</span><small>${timeAgo(n.at)}</small></button>`).join("")
+      : `<div class="empty"><span class="ei">🔔</span>No notifications yet.</div>`}
+  </main>`;
+  // Opening the inbox marks everything as read
+  if (list.some((n) => !n.read)) { list.forEach((n) => { n.read = true; }); persist(); }
+  return html;
+}
 function viewWelcome() {
   return `<div class="welcome">
     <div class="welcome-hero">
@@ -527,9 +822,9 @@ function nameFields(f, u) {
   </div>`;
 }
 function dobField(f, u, r) {
-  const val = f.dob != null ? f.dob : (u && u.dob) || "";
+  const y = new Date().getFullYear();
   return `<div class="form-group"><span class="group-title">Date of birth</span>
-    <div class="field"><label for="fDob">Birthday</label><input id="fDob" name="dob" type="date" autocomplete="bday" min="${yearsAgo(100)}" max="${yearsAgo(MIN_AGE[r])}" value="${esc(val)}" required /></div>
+    ${dateParts("dob", u && u.dob, { minYear: y - 100, maxYear: y - MIN_AGE[r], descending: true, label: "Date of birth" })}
     <small class="hint">🔒 Private: only you can see it. ${r === "creator" ? "Creators must be 18 or older." : "You must be 13 or older to join."}</small>
   </div>`;
 }
@@ -695,7 +990,7 @@ function viewCreatorProfile(u) {
     </div>
     <div class="pad">
       <p class="bio">${m.bio ? esc(m.bio) : `<span class="muted">No shop description yet.</span>`}</p>
-      ${profileStats([[fs.length, "Followers", `data-action="open-followers" data-id="${m.id}"`], [itemsOf(m.id).length, "Pieces"], [popupsForMaker(m.id, true).length, "Pop-ups"]])}
+      ${profileStats([[fs.length, "Followers", `data-action="open-followers" data-id="${m.id}"`], [itemsOf(m.id).length, "Pieces"], [popupsForMaker(m.id, true).filter(isUpcoming).length, "Upcoming pop-ups"]])}
       <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit shop profile</button>
       ${m.verified ? `<button class="btn btn-outline btn-block" style="margin-top:0.5rem" data-action="preview-shop" data-id="${m.id}">👁 See my shop as shoppers do</button>` : ""}
       <div class="section-title" style="margin-top:1.2rem"><h3>Followers</h3><button class="link-btn sm" data-action="open-followers" data-id="${m.id}">See all</button></div>
@@ -791,7 +1086,8 @@ function viewFollowers() {
   return `${topbar("Followers", { back: true, sub: esc(m.name) })}
   <main class="screen">
     <div class="followers-head">${avatar(m)}<div><strong>${fs.length} ${fs.length === 1 ? "follower" : "followers"}</strong><span>${own ? "Shoppers who get an alert when you post a pop-up" : `Shoppers following ${esc(m.name)}`}</span></div></div>
-    ${own && top.length ? `<div class="insight"><strong>What your followers like</strong>${top.map(([s, n]) => `<span>${esc(s)} <b>${n}</b></span>`).join("")}</div>` : ""}
+    ${own && top.length ? (isPro(m) ? `<div class="insight"><strong>What your followers like <span class="badge badge-pro">PRO</span></strong>${top.map(([s, n]) => `<span>${esc(s)} <b>${n}</b></span>`).join("")}</div>`
+      : `<button class="pro-teaser" data-action="tab" data-view="creator-pro">★ <span><strong>See what your followers like</strong>Their favorite styles and areas, with Pro.</span><span class="chev">›</span></button>`) : ""}
     ${fs.length ? fs.map(followerRow(m.id)).join("") : `<div class="empty"><span class="ei">♥</span>No followers yet.</div>`}
   </main>`;
 }
@@ -822,19 +1118,34 @@ function viewUser() {
   </main>`;
 }
 
+
 // ----- Shopper side -----
-function popupCard(p, rank) {
-  const d = parseISO(p.date);
-  const v = VENUES[p.venue];
-  return `<button class="popup-card" data-action="open-popup" data-id="${p.id}">
-    <div class="date-tile"><span class="d">${DAY[d.getDay()]}</span><span class="n">${d.getDate()}</span></div>
+function dateTile(p) {
+  const d = parseISO(nextOpenDay(p) || p.startDate);
+  const multi = p.startDate !== p.endDate;
+  return `<div class="date-tile ${multi ? "multi" : ""}"><span class="d">${DAY[d.getDay()]}</span><span class="n">${d.getDate()}</span>${multi ? `<span class="r">${daysBetween(p.startDate, p.endDate) + 1} days</span>` : ""}</div>`;
+}
+function popupBadges(p) {
+  const b = [];
+  if (p.status === "cancelled") b.push(`<span class="badge badge-wait">Cancelled</span>`);
+  else if (isLiveNow(p)) b.push(`<span class="badge badge-live">● Open now</span>`);
+  else if (isToday(p) && !isOver(p)) b.push(`<span class="badge badge-new">Today</span>`);
+  return b.join("");
+}
+function popupCard(p, rank, opts = {}) {
+  const v = venue(p.venue) || { name: "Unknown venue" };
+  const reason = opts.owner ? hiddenReason(p) : null;
+  return `<button class="popup-card ${p.status === "cancelled" || (opts.owner && isOver(p)) ? "dim" : ""}" data-action="open-popup" data-id="${p.id}">
+    ${dateTile(p)}
     <div class="body">
       <h4>${esc(p.title)}</h4>
-      <div class="meta">${esc(v.name)} · ${fmtTime(p.start)}–${fmtTime(p.end)}</div>
+      <div class="meta">${fmtRange(p.startDate, p.endDate)} · ${fmtTime(p.start)}–${fmtTime(p.end)}</div>
+      <div class="meta">${esc(v.name)}</div>
       <div class="row">
-        ${p.isNew ? `<span class="badge badge-new">NEW</span>` : ""}
-        ${p.hidden ? `<span class="badge badge-wait">Hidden until verified</span>` : ""}
-        ${p.makers.filter(maker).slice(0, 3).map((id) => `<span class="badge badge-soft">${esc(maker(id).style)}</span>`).join("")}
+        ${popupBadges(p)}
+        ${reason && reason !== "Cancelled" ? `<span class="badge badge-wait">${reason === "Ended" ? "Ended" : "Hidden: " + reason}</span>` : ""}
+        ${opts.owner ? (p.createdBy === opts.owner ? `<span class="badge badge-soft">Your pop-up</span>` : `<span class="badge badge-soft">Joined event</span>`) :
+          p.makers.filter(maker).slice(0, 3).map((id) => `<span class="badge badge-soft">${esc(maker(id).style)}</span>`).join("")}
       </div>
     </div>
     <div style="text-align:right"><div class="dist">${p.distance.toFixed(1)} km</div>${rank ? `<div class="rank">#${rank}</div>` : ""}</div>
@@ -844,12 +1155,12 @@ function popupCard(p, rank) {
 function viewExplore() {
   const list = rankedPopups();
   const u = me();
-  return `${topbar(u && u.role === "shopper" ? `Hi, ${esc(u.name.split(" ")[0])}` : "This week near you", { sub: `${list.length} pop-ups this week · Zamboanga City` })}
+  return `${topbar(u && u.role === "shopper" ? `Hi, ${esc(u.first || u.name.split(" ")[0])}` : "This week near you", { sub: `${list.length} upcoming pop-ups · Zamboanga City` })}
   <main class="screen">
     ${role() === "guest" ? `<div class="guest-banner"><span>Browsing as a guest.</span><button class="link-btn" data-action="go" data-view="signup">Sign up</button> to follow and reserve.</div>` : ""}
     ${role() === "creator" ? `<div class="guest-banner"><span>Shopper preview of the map.</span><button class="link-btn" data-action="tab" data-view="creator-home">Back to dashboard</button></div>` : ""}
     <div class="loc-row">📍 Showing distance from <strong>${esc(USER_LOC.name)}</strong></div>
-    <div class="map-wrap">${mapSVG(list)}<span class="map-caption">Stylized map · approximate locations</span></div>
+    <div class="map-wrap">${mapSVG(list)}<span class="map-caption">Stylized map · approximate locations · green = open now</span></div>
     <div class="chips" role="group" aria-label="Filter by style">
       ${STYLES.map((s) => `<button class="chip ${ui.style === s ? "on" : ""}" data-action="style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}
     </div>
@@ -861,30 +1172,43 @@ function viewExplore() {
         <option value="date" ${ui.sort === "date" ? "selected" : ""}>Soonest first</option>
       </select>
     </div>
-    ${list.length ? list.map((p, i) => popupCard(p, i + 1)).join("") : `<div class="empty"><span class="ei">🔍</span>No pop-ups for this style this week. Try another filter.</div>`}
+    ${list.length ? list.map((p, i) => popupCard(p, i + 1)).join("") : `<div class="empty"><span class="ei">🔍</span>No upcoming pop-ups for this style. Try another filter.</div>`}
   </main>`;
 }
 
 function viewPopup() {
-  const p = allPopups().find((x) => x.id === ui.params.id) || everyPopup().find((x) => x.id === ui.params.id);
+  const p = popupById(ui.params.id);
   if (!p) return viewExplore();
-  const v = VENUES[p.venue];
+  const v = venue(p.venue);
+  const mid = myMakerId();
+  const mine = mid && p.makers.includes(mid);
   const maps = `https://www.google.com/maps/dir/?api=1&destination=${v.lat},${v.lng}`;
-  const ms = p.makers.map(maker).filter((m) => m && (m.verified || m.id === myMakerId()));
+  const ms = p.makers.map(maker).filter((m) => m && (m.verified || m.id === mid));
+  const days = daysBetween(p.startDate, p.endDate) + 1;
+  const reason = mine ? hiddenReason(p) : null;
+  const myRes = mid ? data.reservations.filter((r) => r.popupId === p.id && r.makerId === mid && activeRes(r)).length : 0;
   return `${topbar("Pop-up", { back: true })}
   <main class="screen no-pad">
     <div class="hero-band">
-      ${p.isNew ? `<span class="badge">NEW · just posted</span>` : `<span class="badge">${p.distance.toFixed(1)} km away</span>`}
+      ${popupBadges(p)} <span class="badge">${p.distance.toFixed(1)} km away</span>
       <h1>${esc(p.title)}</h1>
-      <p>${fmtDay(p.date)} · ${fmtTime(p.start)}–${fmtTime(p.end)}</p>
+      <p>${fmtRange(p.startDate, p.endDate)}${days > 1 ? ` · ${days} days` : ""}</p>
+      <p>${days > 1 ? "Daily, " : ""}${fmtTime(p.start)} to ${fmtTime(p.end)}</p>
     </div>
     <div class="pad">
+      ${reason ? `<div class="owner-note">${reason === "Ended" || reason === "Cancelled" ? `This pop-up is ${reason.toLowerCase()}.` : `Not on the shopper map yet: ${reason.toLowerCase()}.`}</div>` : ""}
+      ${p.desc ? `<p class="bio">${esc(p.desc)}</p>` : ""}
       <div class="info-grid">
-        <div class="info-row"><span class="ii">📍</span><div><strong>${esc(v.name)}</strong><small>${esc(v.area)} · ${p.distance.toFixed(1)} km from ${esc(USER_LOC.name)}</small></div></div>
+        <div class="info-row"><span class="ii">📍</span><div><strong>${esc(v.name)}</strong><small>${esc(venueAddress(v))}${v.landmark ? ` · ${esc(v.landmark)}` : ""}</small><small>${esc(v.type)}${v.status !== "approved" ? " · in review" : ""}</small></div></div>
         <div class="info-row"><span class="ii">💳</span><div><strong>Pay at the pop-up</strong><small>GCash or cash, directly to the maker</small></div></div>
       </div>
       <p class="safety">🛡️ StyleSync only maps public venues and meetup points, never a creator's home address.</p>
       <a class="btn btn-outline btn-block" href="${maps}" target="_blank" rel="noopener">🧭 Get directions</a>
+      ${mine && p.status === "active" && !isOver(p) ? `<div class="two-btn" style="margin-top:0.6rem">
+        ${p.createdBy === mid ? `<button class="btn btn-outline" data-action="go" data-view="popup-form" data-id="${p.id}">✎ Edit</button>
+          <button class="btn btn-outline danger-text" data-action="go" data-view="popup-cancel" data-id="${p.id}">Cancel pop-up</button>`
+          : `<button class="btn btn-outline danger-text" data-action="go" data-view="popup-cancel" data-id="${p.id}" data-leave="1">Leave this event</button>`}
+      </div>${myRes ? `<p class="note-sm">${myRes} active ${myRes === 1 ? "reservation is" : "reservations are"} set for pickup here.</p>` : ""}` : ""}
       <div class="section-title" style="margin-top:1.2rem"><h3>Makers at this pop-up</h3><span>${ms.filter((m) => m.verified).length} verified</span></div>
       ${ms.map((m) => `<button class="maker-row" data-action="open-maker" data-id="${m.id}">
         ${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)} · ${itemsOf(m.id).length} pieces</span></div>
@@ -893,14 +1217,26 @@ function viewPopup() {
   </main>`;
 }
 
+function itemCard(m, it, own) {
+  const total = totalStock(it);
+  const featured = isPro(m) && m.featured === it.id;
+  return `<button class="item-card ${featured ? "featured" : ""}" data-action="${own ? "edit-piece" : "open-item"}" data-maker="${m.id}" data-item="${it.id}" ${!own && total <= 0 ? "disabled" : ""}>
+    <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}${featured ? `<span class="feat">★ Featured</span>` : ""}</div>
+    <div class="ib"><strong>${esc(it.name)}</strong><span class="price">${peso(it.price)}</span>
+      <div class="stock">${total > 0 ? sizesOf(it).map((z) => `<span class="sz ${stockLeft(it, z) ? "" : "out"}">${esc(z === "One size" ? "1 size" : z)}</span>`).join("") : "Sold out"}</div></div>
+  </button>`;
+}
+
 function viewMaker() {
   const m = maker(ui.params.id);
   if (!m) return viewExplore();
   const u = me();
-  const following = !!(u && followsOf(u)[m.id]);
-  const ups = popupsForMaker(m.id, m.id === myMakerId());
-  const fs = followersOf(m.id);
   const own = m.id === myMakerId();
+  const following = !!(u && followsOf(u)[m.id]);
+  const ups = popupsForMaker(m.id, own).filter(isUpcoming);
+  const fs = followersOf(m.id);
+  let its = itemsOf(m.id).slice();
+  if (isPro(m) && m.featured) its.sort((a, b) => (b.id === m.featured) - (a.id === m.featured));
   return `${topbar(esc(m.name), { back: true })}
   <main class="screen no-pad">
     <div class="hero-band">
@@ -911,20 +1247,15 @@ function viewMaker() {
       </div></div>
       <p style="margin-top:0.8rem">${esc(m.bio || "")}</p>
       <button class="followers-link" data-action="open-followers" data-id="${m.id}">${fs.length ? avatarStack(fs) : ""}<span><strong>${fs.length}</strong> ${fs.length === 1 ? "follower" : "followers"} ›</span></button>
-      ${own ? `<div class="follow-row"><button class="btn btn-light" data-action="tab" data-view="creator-home">This is your shop · Dashboard</button></div>` : `<div class="follow-row">
+      ${own ? `<div class="follow-row"><button class="btn btn-light" data-action="tab" data-view="creator-pieces">Manage your pieces</button></div>` : `<div class="follow-row">
         <button class="btn ${following ? "btn-ghost" : "btn-light"}" data-action="follow" data-id="${m.id}">${following ? "✓ Following" : "♥ Follow for pop-up alerts"}</button>
       </div>`}
     </div>
     <div class="pad">
       <div class="section-title"><h3>Next pop-ups</h3><span>${ups.length}</span></div>
-      ${ups.map((p, i) => popupCard(p, i + 1)).join("") || `<p class="empty">No pop-ups scheduled this week.</p>`}
-      <div class="section-title" style="margin-top:0.8rem"><h3>Pieces</h3><span>${own ? "Your catalog" : "Tap to reserve"}</span></div>
-      ${itemsOf(m.id).length ? `<div class="item-grid">
-        ${itemsOf(m.id).map((it) => { const st = stockOf(it); return `<button class="item-card" data-action="open-item" data-maker="${m.id}" data-item="${it.id}" ${st <= 0 || own ? "disabled" : ""}>
-          <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
-          <div class="ib"><strong>${esc(it.name)}</strong><span class="price">${peso(it.price)}</span><div class="stock">${st > 0 ? `${st} left` : "Sold out"}</div></div>
-        </button>`; }).join("")}
-      </div>` : `<p class="empty">No pieces listed yet.</p>`}
+      ${ups.map((p) => popupCard(p)).join("") || `<p class="empty">No pop-ups scheduled right now.</p>`}
+      <div class="section-title" style="margin-top:0.8rem"><h3>Pieces</h3><span>${own ? "Tap to edit" : "Tap to reserve"}</span></div>
+      ${its.length ? `<div class="item-grid">${its.map((it) => itemCard(m, it, own)).join("")}</div>` : `<p class="empty">No pieces listed yet.</p>`}
     </div>
   </main>`;
 }
@@ -932,29 +1263,38 @@ function viewMaker() {
 function sheetReserve() {
   const s = ui.sheet;
   const m = maker(s.makerId), it = item(s.makerId, s.itemId);
-  const ups = popupsForMaker(m.id);
+  const ups = popupsForMaker(m.id).filter((p) => pickupDays(p).length);
   if (!s.popupId && ups.length) s.popupId = ups[0].id;
-  if (!s.size && it.sizes.length === 1) s.size = it.sizes[0];
-  const ready = s.size && s.popupId;
+  const p = ups.find((x) => x.id === s.popupId);
+  const days = p ? pickupDays(p) : [];
+  if (!days.includes(s.day)) s.day = days[0] || null;
+  const sizes = sizesOf(it);
+  if (!s.size && sizes.length === 1 && stockLeft(it, sizes[0]) > 0) s.size = sizes[0];
+  const ready = s.size && stockLeft(it, s.size) > 0 && s.popupId && s.day;
+  const already = data.reservations.find((r) => r.shopperId === me().id && r.itemId === it.id && activeRes(r));
   return `<div class="sheet-backdrop" data-action="close-sheet">
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Reserve ${esc(it.name)}" data-stop>
       <div class="grab"></div>
       <div class="sheet-item">
-        <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
-        <div><h3>${esc(it.name)}</h3><div class="price" style="color:var(--crimson);font-weight:700">${peso(it.price)}</div><small style="color:var(--muted)">by ${esc(m.name)} · ${stockOf(it)} left</small></div>
+        <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}</div>
+        <div><h3>${esc(it.name)}</h3><div class="price" style="color:var(--crimson);font-weight:700">${peso(it.price)}</div><small style="color:var(--muted)">by ${esc(m.name)}</small>
+        ${it.desc ? `<small class="item-desc">${esc(it.desc)}</small>` : ""}</div>
       </div>
+      ${already ? `<p class="form-error">You already reserved this piece (${already.size}, code ${already.code}). Cancel that one first if you want a different size.</p>` : ""}
       <div class="field"><span class="lbl">Size</span><div class="size-row">
-        ${it.sizes.map((z) => `<button class="size ${s.size === z ? "on" : ""}" data-action="size" data-size="${esc(z)}">${esc(z)}</button>`).join("")}
+        ${sizes.map((z) => { const n = stockLeft(it, z); return `<button class="size ${s.size === z ? "on" : ""}" data-action="size" data-size="${esc(z)}" ${n ? "" : "disabled"}>${esc(z)}<small>${n ? n + " left" : "sold out"}</small></button>`; }).join("")}
       </div></div>
       <div class="field"><span class="lbl">Pick up at</span>
-        ${ups.length ? ups.map((p) => `<label class="radio-card ${s.popupId === p.id ? "on" : ""}">
-          <input type="radio" name="pickup" value="${p.id}" data-action="pickup" ${s.popupId === p.id ? "checked" : ""}/>
-          <span><strong>${esc(p.title)}</strong><small>${fmtDay(p.date)} · ${fmtTime(p.start)} · ${esc(VENUES[p.venue].name)}</small></span></label>`).join("")
-          : `<p class="empty">This maker has no pop-up scheduled this week.</p>`}
+        ${ups.length ? ups.map((x) => `<label class="radio-card ${s.popupId === x.id ? "on" : ""}">
+          <input type="radio" name="pickup" value="${x.id}" data-action="pickup" ${s.popupId === x.id ? "checked" : ""}/>
+          <span><strong>${esc(x.title)}</strong><small>${fmtRange(x.startDate, x.endDate)} · ${fmtTime(x.start)}–${fmtTime(x.end)} · ${esc(venue(x.venue).name)}</small></span></label>`).join("")
+          : `<p class="empty">This maker has no upcoming pop-up you can still pick up from.</p>`}
       </div>
+      ${days.length > 1 ? `<div class="field"><span class="lbl">Which day will you pick it up?</span><div class="size-row">
+        ${days.map((d) => `<button class="size day ${s.day === d ? "on" : ""}" data-action="pick-day" data-day="${d}">${fmtDay(d)}</button>`).join("")}</div></div>` : ""}
       <div class="reserve-as">${personAvatar(me(), "xs")}<span>Reserving as <strong>${esc(me().name)}</strong></span></div>
-      <p class="pay-note">💳 No payment now. Pay the maker at the pop-up by GCash or cash when you pick it up. Reservations are held until the pop-up ends.</p>
-      <button class="btn btn-primary btn-block" data-action="confirm-reserve" ${ready ? "" : "disabled"}>Reserve for pickup</button>
+      <p class="pay-note">💳 No payment now. Pay the maker at the pop-up by GCash or cash. Your reservation is held until closing time on the day you pick.</p>
+      <button class="btn btn-primary btn-block" data-action="confirm-reserve" ${ready && !already ? "" : "disabled"}>Reserve for pickup${s.day ? " on " + fmtDay(s.day) : ""}</button>
     </div>
   </div>`;
 }
@@ -962,7 +1302,7 @@ function sheetReserve() {
 function viewReserved() {
   const r = data.reservations.find((x) => x.code === ui.params.code);
   if (!r) return viewExplore();
-  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = everyPopup().find((x) => x.id === r.popupId);
+  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = popupById(r.popupId);
   return `${topbar("Reserved", { back: true })}
   <main class="screen">
     <div class="confirm">
@@ -970,28 +1310,36 @@ function viewReserved() {
       <h2>You're all set!</h2>
       <p>${esc(it.name)} (${esc(r.size)}) is reserved with <strong>${esc(m.name)}</strong>.</p>
       <div class="code">${r.code}</div>
-      <p>Show this code at <strong>${esc(p ? p.title : "the pop-up")}</strong>${p ? `, ${fmtDay(p.date)} from ${fmtTime(p.start)} at ${esc(VENUES[p.venue].name)}` : ""}. Pay ${peso(it.price)} by GCash or cash when you pick it up.</p>
+      <p>Show this code at <strong>${esc(p ? p.title : "the pop-up")}</strong> on <strong>${fmtDay(r.pickupDate)}</strong>${p ? `, ${fmtTime(p.start)}–${fmtTime(p.end)} at ${esc(venue(p.venue).name)}` : ""}. Pay ${peso(it.price)} by GCash or cash when you pick it up.</p>
       <button class="btn btn-primary btn-block" data-action="tab" data-view="reservations">See my reservations</button>
-      <p class="note-sm">Tip: log out and log in as the creator (${m.id === "m3" ? "Puntada Crochet" : esc(m.name)}) to see this reservation arrive on their dashboard.</p>
+      <p class="note-sm">Tip: log out and log in as the creator (${esc(m.name)}) to see this reservation arrive on their dashboard.</p>
     </div>
   </main>`;
 }
 
 function resCard(r, forCreator, compact) {
-  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = everyPopup().find((x) => x.id === r.popupId);
-  if (!m || !it) return "";
+  const m = maker(r.makerId), it = item(r.makerId, r.itemId), p = popupById(r.popupId);
+  if (!m) return "";
+  const st = resState(r);
   const buyer = account(r.shopperId);
+  const name = it ? it.name : "Removed piece";
   const who = forCreator
     ? (buyer && !compact ? `Reserved by <button class="link-btn inline" data-action="open-user" data-id="${buyer.id}">${esc(buyer.name)}</button>` : `Reserved by ${esc(r.name)}`)
     : esc(m.name);
-  return `<div class="res-card">
-    <div class="top"><div><strong>${esc(it.name)}</strong> · ${esc(r.size)}<div class="muted">${who} · ${peso(it.price)}</div></div>
-      <span class="status ${r.status}">${r.status === "picked" ? "Picked up" : "Reserved"}</span></div>
-    <div class="muted" style="margin-top:0.35rem">📍 ${esc(p ? p.title : "Pop-up")} · ${p ? fmtDay(p.date) + " · " + fmtTime(p.start) : ""}</div>
+  let actions = "";
+  if (!compact && (st === "reserved" || st === "overdue")) {
+    actions = forCreator
+      ? `<button class="btn btn-primary" data-action="res-picked" data-code="${r.code}">Picked up and paid</button>
+         ${st === "overdue" ? `<button class="btn btn-outline" data-action="res-noshow" data-code="${r.code}">Didn't come</button>` : `<button class="btn btn-outline" data-action="res-maker-cancel" data-code="${r.code}">Cancel</button>`}`
+      : st === "reserved" ? `<button class="btn btn-outline" data-action="cancel-res" data-code="${r.code}">Cancel reservation</button>` : "";
+  }
+  return `<div class="res-card ${st}">
+    <div class="top"><div><strong>${esc(name)}</strong> · ${esc(r.size)}<div class="muted">${who}${it ? " · " + peso(it.price) : ""}</div></div>
+      <span class="status ${st}">${RES_LABEL[st]}</span></div>
+    <div class="muted" style="margin-top:0.35rem">📍 ${esc(p ? p.title : "Pop-up")} · pickup ${fmtDay(r.pickupDate)}${p ? " · " + fmtTime(p.start) + "–" + fmtTime(p.end) : ""}</div>
     <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong></div>
-    ${r.status === "reserved" && !compact ? `<div class="res-actions">
-      ${forCreator ? `<button class="btn btn-primary" data-action="mark-picked" data-code="${r.code}">Mark picked up and paid</button>` : `<button class="btn btn-outline" data-action="cancel-res" data-code="${r.code}">Cancel reservation</button>`}
-    </div>` : ""}
+    ${!forCreator && st === "overdue" ? `<p class="note-sm" style="margin:0.4rem 0 0">The pickup day has passed. The maker will mark it as picked up or not picked up.</p>` : ""}
+    ${actions ? `<div class="res-actions">${actions}</div>` : ""}
   </div>`;
 }
 
@@ -999,10 +1347,13 @@ function viewReservations() {
   const u = me();
   if (!u) return viewLogin();
   const mine = data.reservations.filter((r) => r.shopperId === u.id);
+  const open = mine.filter((r) => activeRes(r)).sort((a, b) => a.pickupDate.localeCompare(b.pickupDate));
+  const done = mine.filter((r) => !activeRes(r)).reverse();
   return `${topbar("My reservations", { sub: "Pay and pick up at the pop-up" })}
   <main class="screen">
-    ${mine.length ? mine.slice().reverse().map((r) => resCard(r, false)).join("")
-      : `<div class="empty"><span class="ei">🧺</span>No reservations yet.<br/>Open a maker on the Explore tab and reserve a piece.</div>`}
+    <div class="section-title"><h3>Active</h3><span>${open.length}</span></div>
+    ${open.length ? open.map((r) => resCard(r, false)).join("") : `<div class="empty"><span class="ei">🧺</span>No active reservations.<br/>Open a maker on the Explore tab and reserve a piece.</div>`}
+    ${done.length ? `<div class="section-title" style="margin-top:1rem"><h3>History</h3><span>${done.length}</span></div>${done.map((r) => resCard(r, false)).join("")}` : ""}
   </main>`;
 }
 
@@ -1011,13 +1362,13 @@ function viewFollowing() {
   if (!u) return viewLogin();
   const ms = Object.keys(followsOf(u)).map(maker).filter(Boolean);
   const alerts = ms.flatMap((m) => popupsForMaker(m.id).map((p) => ({ m, p })));
-  alerts.sort((a, b) => (a.p.date + a.p.start).localeCompare(b.p.date + b.p.start));
+  alerts.sort((a, b) => sortKey(a.p).localeCompare(sortKey(b.p)));
   return `${topbar("Following", { sub: "Pop-up alerts from makers you follow" })}
   <main class="screen">
-    <div class="section-title"><h3>Upcoming alerts</h3><span>${alerts.length}</span></div>
+    <div class="section-title"><h3>Upcoming</h3><span>${alerts.length}</span></div>
     ${alerts.length ? alerts.map(({ m, p }) => `<button class="alert-card" data-action="open-popup" data-id="${p.id}">
       ${avatar(m)}<span><strong>${esc(m.name)}</strong> will be at <strong>${esc(p.title)}</strong>
-      <small>${fmtDay(p.date)} · ${fmtTime(p.start)} · ${p.distance.toFixed(1)} km away</small></span></button>`).join("")
+      <small>${fmtRange(p.startDate, p.endDate)} · ${fmtTime(p.start)} · ${p.distance.toFixed(1)} km away</small></span></button>`).join("")
       : `<div class="empty"><span class="ei">🔔</span>Follow makers to get alerts when they post a pop-up.</div>`}
     <div class="section-title" style="margin-top:1rem"><h3>Makers you follow</h3><span>${ms.length}</span></div>
     ${followedMakersList(u)}
@@ -1025,149 +1376,363 @@ function viewFollowing() {
 }
 
 // ----- Creator side -----
-function viewCreatorHome() {
+function creatorGuard() {
   const u = me();
-  if (!u || u.role !== "creator") return viewLogin();
-  const m = maker(u.makerId);
+  return u && u.role === "creator" ? maker(u.makerId) : null;
+}
+
+function viewCreatorHome() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
   const res = data.reservations.filter((r) => r.makerId === m.id);
-  const pending = res.filter((r) => r.status === "reserved");
-  const ups = popupsForMaker(m.id, true).map((p) => ({ ...p, hidden: !m.verified }));
+  const overdue = res.filter((r) => resState(r) === "overdue");
+  const upcoming = res.filter((r) => resState(r) === "reserved").sort((a, b) => a.pickupDate.localeCompare(b.pickupDate));
+  const ups = popupsForMaker(m.id, true).filter(isUpcoming);
   const fs = followersOf(m.id);
+  const pendingVenues = data.venues.filter((v) => v.addedBy === m.id && v.status === "pending");
+  const low = itemsOf(m.id).filter((it) => totalStock(it) <= 1);
+  // Group upcoming reservations by pickup day
+  const byDay = {};
+  upcoming.forEach((r) => { (byDay[r.pickupDate] = byDay[r.pickupDate] || []).push(r); });
   return `${topbar("Creator dashboard", { sub: esc(m.name) })}
   <main class="screen">
     ${m.verified ? "" : `<div class="verify-card">
       <strong>⏳ Your shop is waiting for verification</strong>
-      <span>The StyleSync team checks every creator before their pop-ups appear on the shopper map (DTI registration, or a short meetup and photos of your work in progress). You can set up your pieces and pop-ups now.</span>
+      <span>The StyleSync team checks every creator before their pop-ups appear on the shopper map (DTI registration, or a short meetup and photos of your work in progress). You can add pieces and pop-ups now.</span>
       <button class="btn btn-light" data-action="simulate-verify">Simulate approval (demo)</button>
     </div>`}
+    ${pendingVenues.map((v) => `<div class="verify-card soft">
+      <strong>📍 New place in review: ${esc(v.name)}</strong>
+      <span>The team checks that it's a public place before pop-ups there go on the map. Your pop-ups at this place stay hidden until then.</span>
+      <button class="btn btn-light" data-action="approve-venue" data-id="${v.id}">Simulate venue approval (demo)</button>
+    </div>`).join("")}
     <div class="creator-head">${avatar(m)}<div><strong>${esc(m.name)} ${isPro(m) ? `<span class="badge badge-pro">PRO</span>` : ""}</strong><span>${m.verified ? "✓ Verified local maker" : "Verification pending"} · ${esc(m.area)}</span></div></div>
-    ${profileStats([[ups.length, "Pop-ups this week"], [pending.length, "To pick up"], [fs.length, "Followers ›", `data-action="open-followers" data-id="${m.id}"`]])}
-    ${fs.length ? `<button class="followers-strip" data-action="open-followers" data-id="${m.id}">${avatarStack(fs)}<span><strong>${esc(fs[0].name)}</strong>${fs.length > 1 ? ` and ${fs.length - 1} others follow your shop` : " follows your shop"}</span><span class="chev">›</span></button>` : ""}
-    <div class="two-btn">
-      <button class="btn btn-primary" data-action="tab" data-view="creator-new">＋ Post a pop-up</button>
-      <button class="btn btn-outline" data-action="go" data-view="creator-item">＋ Add a piece</button>
+    ${profileStats([[ups.length, "Upcoming", `data-action="tab" data-view="creator-popups"`], [upcoming.length + overdue.length, "To pick up"], [fs.length, "Followers ›", `data-action="open-followers" data-id="${m.id}"`]])}
+    <div class="three-btn">
+      <button class="btn btn-primary" data-action="go" data-view="popup-form">＋ Post a pop-up</button>
+      <button class="btn btn-outline" data-action="go" data-view="creator-join">Join an event</button>
+      <button class="btn btn-outline" data-action="go" data-view="piece-form">＋ Add a piece</button>
     </div>
-    <div class="section-title" style="margin-top:1.2rem"><h3>Reservations</h3><span>${pending.length} waiting</span></div>
-    ${res.length ? res.slice().reverse().map((r) => resCard(r, true)).join("") : `<p class="empty">No reservations yet.</p>`}
-    <div class="section-title" style="margin-top:1rem"><h3>Your pop-ups</h3><span>${ups.length}</span></div>
-    ${ups.length ? ups.map((p) => popupCard(p)).join("") : `<p class="empty">No pop-ups yet. Post one so followers get an alert.</p>`}
-    <div class="section-title" style="margin-top:1rem"><h3>Your pieces</h3><span>${itemsOf(m.id).length}</span></div>
-    ${itemsOf(m.id).length ? itemsOf(m.id).map((it) => `<div class="inv-row">
+    ${overdue.length ? `<div class="section-title" style="margin-top:1.2rem"><h3>⚠️ Needs your answer</h3><span>${overdue.length}</span></div>
+      <p class="note-sm" style="margin-top:0">The pickup day has passed. Did these shoppers come? "Didn't come" puts the piece back in stock.</p>
+      ${overdue.map((r) => resCard(r, true)).join("")}` : ""}
+    <div class="section-title" style="margin-top:1.2rem"><h3>Upcoming pickups</h3><span>${upcoming.length}</span></div>
+    ${upcoming.length ? Object.entries(byDay).map(([d, list]) => `<div class="day-head">${fmtDay(d)}${d === todayISO() ? " · today" : ""}</div>${list.map((r) => resCard(r, true)).join("")}`).join("")
+      : `<p class="empty">No reservations waiting.</p>`}
+    ${low.length ? `<div class="section-title" style="margin-top:1rem"><h3>Low or sold out</h3><span>${low.length}</span></div>
+      ${low.map((it) => `<button class="inv-row tap" data-action="edit-piece" data-item="${it.id}">
         <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
-        <div class="body"><strong>${esc(it.name)}</strong><div style="color:var(--muted);font-size:0.75rem">${peso(it.price)} · ${esc(it.sizes.join(", "))}</div></div>
-        <span class="stock-pill">${stockOf(it)} left</span></div>`).join("") : `<p class="empty">Add your first piece so shoppers can reserve it.</p>`}
+        <div class="body"><strong>${esc(it.name)}</strong><div class="muted small">${totalStock(it) ? totalStock(it) + " left" : "Sold out"} · tap to restock</div></div><span class="chev">›</span></button>`).join("")}` : ""}
+    <button class="link-btn center" style="display:block;margin:1rem auto" data-action="tab" data-view="explore">👁 Preview the shopper map</button>
   </main>`;
 }
 
-function viewCreatorItem() {
+function viewCreatorPopups() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const all = popupsForMaker(m.id, true);
+  const upcoming = all.filter(isUpcoming);
+  const past = all.filter((p) => !isUpcoming(p)).sort((a, b) => b.endDate.localeCompare(a.endDate));
+  return `${topbar("Your pop-ups", { sub: "Post your own or join a bazaar" })}
+  <main class="screen">
+    <div class="two-btn">
+      <button class="btn btn-primary" data-action="go" data-view="popup-form">＋ Post a pop-up</button>
+      <button class="btn btn-outline" data-action="go" data-view="creator-join">Join an event</button>
+    </div>
+    <div class="section-title" style="margin-top:1.2rem"><h3>Upcoming</h3><span>${upcoming.length}</span></div>
+    ${upcoming.length ? upcoming.map((p) => popupCard(p, 0, { owner: m.id })).join("") : `<p class="empty">No upcoming pop-ups. Post one so your followers get an alert.</p>`}
+    ${past.length ? `<div class="section-title" style="margin-top:1rem"><h3>Past and cancelled</h3><span>${past.length}</span></div>${past.slice(0, 8).map((p) => popupCard(p, 0, { owner: m.id })).join("")}` : ""}
+  </main>`;
+}
+
+function viewPopupForm() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const editing = ui.params.id ? popupById(ui.params.id) : null;
+  if (editing && editing.createdBy !== m.id) return viewCreatorPopups();
   const f = ui.form;
-  const sizes = f.sizes || [];
-  return `${topbar("Add a piece", { back: true, sub: "Shoppers can reserve it for your pop-ups" })}
+  const vs = venuesFor(m.id);
+  const venueSel = f.venue || (editing && editing.venue) || ui.params.venue || (vs[0] && vs[0].id);
+  const t = todayISO();
+  const y = new Date().getFullYear();
+  const yr = { minYear: y, maxYear: y + 1 };
+  const start = editing ? editing.startDate : addDays(t, 3);
+  const end = editing ? editing.endDate : start;
+  const resHere = editing ? data.reservations.filter((r) => r.popupId === editing.id && r.makerId === m.id && r.status === "reserved").length : 0;
+  return `${topbar(editing ? "Edit pop-up" : "Post a pop-up", { back: true, sub: m.verified ? "Goes on the shopper map when you publish" : "Goes public once you're verified" })}
   <main class="screen">
     ${errorBox()}
-    <form id="itemForm" novalidate>
-      <div class="field"><label for="itName">Piece name</label><input id="itName" name="name" maxlength="40" placeholder="e.g. Crochet tube top" value="${esc(f.name || "")}" required /></div>
-      <div class="field"><label for="itType">Type</label><select id="itType" name="type">${ITEM_TYPES.map(([v, l]) => `<option value="${v}" ${f.type === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem">
-        <div class="field"><label for="itPrice">Price (₱)</label><input id="itPrice" name="price" type="number" min="50" max="20000" step="10" value="${esc(f.price || "")}" required /></div>
-        <div class="field"><label for="itStock">Pieces in stock</label><input id="itStock" name="stock" type="number" min="1" max="200" value="${esc(f.stock || "1")}" required /></div>
+    ${editing && resHere ? `<div class="owner-note">${resHere} ${resHere === 1 ? "shopper has" : "shoppers have"} reserved pieces for this pop-up. They'll be notified of changes, and reservations on days you remove will be cancelled.</div>` : ""}
+    <form id="popupForm" novalidate>
+      <div class="form-group"><span class="group-title">About the pop-up</span>
+        <div class="field"><label for="ppTitle">Pop-up name</label><input id="ppTitle" name="title" maxlength="50" placeholder="e.g. Crochet Picnic Pop-up" value="${esc(f.title != null ? f.title : editing ? editing.title : "")}" required /></div>
+        <div class="field"><label for="ppDesc">Short description <span class="opt">(optional)</span></label><textarea id="ppDesc" name="desc" rows="2" maxlength="160" placeholder="What will you bring?">${esc(f.desc != null ? f.desc : editing ? editing.desc || "" : "")}</textarea></div>
       </div>
-      <div class="field"><span class="lbl">Sizes</span><div class="size-row">
-        ${SIZES.map((z) => `<button type="button" class="size ${sizes.includes(z) ? "on" : ""}" data-action="pick-size" data-size="${z}">${z}</button>`).join("")}</div></div>
-      <button class="btn btn-primary btn-block" type="submit">Add to my shop</button>
+      <div class="form-group"><span class="group-title">Where</span>
+        <div class="field"><label for="ppVenue">Public place</label><select id="ppVenue" name="venue">
+          ${vs.map((v) => `<option value="${v.id}" ${venueSel === v.id ? "selected" : ""}>${esc(v.name)}${v.status !== "approved" ? " (in review)" : ""}</option>`).join("")}</select></div>
+        <button type="button" class="link-btn sm" data-action="new-venue">＋ Can't find it? Add a new public place</button>
+        <p class="safety" style="margin-top:0.6rem">🛡️ Only public places can be used. Your home address is never shown.</p>
+      </div>
+      <div class="form-group"><span class="group-title">When</span>
+        <span class="lbl">First day</span>
+        ${dateParts("st", start, { ...yr, label: "First day" })}
+        <span class="lbl">Last day</span>
+        ${dateParts("en", end, { ...yr, label: "Last day" })}
+        <small class="hint">For a one-day pop-up, use the same date for both. Up to 14 days.</small>
+        <span class="lbl" style="margin-top:0.6rem">Opens (every day)</span>
+        ${timeParts("op", f.op_h ? null : editing ? editing.start : "15:00", "Opening time")}
+        <span class="lbl">Closes (every day)</span>
+        ${timeParts("cl", f.cl_h ? null : editing ? editing.end : "19:00", "Closing time")}
+      </div>
+      <p class="pay-note">🔔 ${m.verified ? `Your ${followersOf(m.id).length} followers get an alert when it's on the map.` : "Followers get alerts once your shop is verified."} Posting is free on every plan.</p>
+      <button class="btn btn-primary btn-block" type="submit">${editing ? "Save changes" : "Publish pop-up"}</button>
     </form>
   </main>`;
 }
 
-function viewCreatorNew() {
-  const u = me();
-  if (!u || u.role !== "creator") return viewLogin();
-  const m = maker(u.makerId);
-  const today = isoDate(new Date());
-  const fs = followersOf(m.id).length;
-  return `${topbar("Post a pop-up", { sub: m.verified ? "It appears on the shopper map right away" : "Goes public once you're verified" })}
+function viewVenueForm() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const f = ui.form;
+  return `${topbar("Add a public place", { back: true, sub: "Checked by the StyleSync team" })}
   <main class="screen">
-    <form id="newPopup" novalidate>
-      <div class="field"><label for="npTitle">Pop-up name</label><input id="npTitle" name="title" required maxlength="50" placeholder="e.g. Crochet Picnic Pop-up" /></div>
-      <div class="field"><label for="npVenue">Public venue</label>
-        <select id="npVenue" name="venue">${Object.entries(VENUES).map(([id, v]) => `<option value="${id}">${esc(v.name)}</option>`).join("")}</select></div>
-      <p class="safety">🛡️ For your safety, you can only choose public venues and meetup points. Your home address is never shown.</p>
-      <div class="field"><label for="npDate">Date</label><input id="npDate" name="date" type="date" min="${today}" value="${isoDate(nextDateForDay(6))}" required /></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem">
-        <div class="field"><label for="npStart">Starts</label><input id="npStart" name="start" type="time" value="15:00" required /></div>
-        <div class="field"><label for="npEnd">Ends</label><input id="npEnd" name="end" type="time" value="19:00" required /></div>
+    ${errorBox()}
+    <form id="venueForm" novalidate>
+      <div class="form-group"><span class="group-title">The place</span>
+        <div class="field"><label for="vnName">Place name</label><input id="vnName" name="name" maxlength="60" placeholder="e.g. Canelar Barter Hall" value="${esc(f.name || "")}" required /></div>
+        <div class="field"><label for="vnType">Type of place</label><select id="vnType" name="type">${VENUE_TYPES.map((t) => `<option ${f.type === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
       </div>
-      <p class="pay-note">🔔 ${m.verified ? `Your ${fs} ${fs === 1 ? "follower gets" : "followers get"} an alert when you post.` : "Followers get alerts once your shop is verified."} Posting is free on every plan.</p>
-      <button class="btn btn-primary btn-block" type="submit">Publish to the map</button>
+      <div class="form-group"><span class="group-title">Address</span>
+        <div class="field"><label for="vnStreet">Street and building</label><input id="vnStreet" name="street" maxlength="80" placeholder="e.g. 12 Mayor Jaldon Street" value="${esc(f.street || "")}" required /></div>
+        <div class="field"><label for="vnBrgy">Barangay</label><select id="vnBrgy" name="barangay">${AREAS.map((a) => `<option ${f.barangay === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        <div class="field"><label>City</label><input value="Zamboanga City" disabled /></div>
+        <div class="field"><label for="vnLand">Landmark <span class="opt">(optional)</span></label><input id="vnLand" name="landmark" maxlength="60" placeholder="e.g. Beside the barangay hall" value="${esc(f.landmark || "")}" /></div>
+      </div>
+      <div class="form-group"><span class="group-title">Pin it on the map</span>
+        <p class="hint" style="margin:0 0 0.5rem">Tap the map where the place is. Grey dots are places already listed.</p>
+        <div class="map-wrap pick">${pickMapSVG(f.lat, f.lng)}</div>
+        <input type="hidden" name="lat" value="${esc(f.lat || "")}" /><input type="hidden" name="lng" value="${esc(f.lng || "")}" />
+        <small class="hint">${f.lat ? "📍 Pin placed. Tap again to move it." : "No pin yet."}</small>
+      </div>
+      <label class="check-row"><input type="checkbox" name="public" ${f.public ? "checked" : ""}/> <span>This is a public place open to anyone (not a private home or a home address).</span></label>
+      <button class="btn btn-primary btn-block" type="submit">Add this place</button>
+    </form>
+    <p class="note-sm">You can use the place for your pop-up right away. Pop-ups there go on the shopper map after the team confirms it's a public place.</p>
+  </main>`;
+}
+
+function viewCreatorJoin() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const list = everyPopup().filter((p) => p.status === "active" && !isOver(p) && !p.makers.includes(m.id) && venue(p.venue) && venue(p.venue).status === "approved")
+    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  return `${topbar("Join an event", { back: true, sub: "Bazaars and pop-ups other makers posted" })}
+  <main class="screen">
+    <p class="note-sm" style="margin-top:0">Joining adds your shop to the event's maker list, so shoppers can reserve your pieces for pickup there.</p>
+    ${list.length ? list.map((p) => `<div class="join-card">
+      ${popupCard(p)}
+      <button class="btn btn-primary btn-block" data-action="join-event" data-id="${p.id}">Join this event</button>
+    </div>`).join("") : `<div class="empty"><span class="ei">🗓️</span>No other upcoming events to join right now.</div>`}
+  </main>`;
+}
+
+function viewPopupCancel() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const p = popupById(ui.params.id);
+  if (!p) return viewCreatorPopups();
+  const leaving = p.createdBy !== m.id;
+  const affected = data.reservations.filter((r) => r.popupId === p.id && r.makerId === m.id && r.status === "reserved");
+  const others = !leaving ? data.reservations.filter((r) => r.popupId === p.id && r.makerId !== m.id && r.status === "reserved").length : 0;
+  return `${topbar(leaving ? "Leave event" : "Cancel pop-up", { back: true })}
+  <main class="screen">
+    <div class="danger-card">
+      <strong>${leaving ? `Leave ${esc(p.title)}?` : `Cancel ${esc(p.title)}?`}</strong>
+      <span>${affected.length ? `${affected.length} active ${affected.length === 1 ? "reservation" : "reservations"} for your pieces will be cancelled, the pieces go back in stock, and the ${affected.length === 1 ? "shopper is" : "shoppers are"} notified.` : "No shoppers have reserved your pieces for this one."}
+      ${others ? ` ${others} other ${others === 1 ? "reservation" : "reservations"} with joined makers will also be cancelled.` : ""}</span>
+    </div>
+    ${errorBox()}
+    <form id="cancelForm" novalidate>
+      <div class="field"><label for="cnReason">Reason shoppers will see <span class="opt">(optional)</span></label><input id="cnReason" name="reason" maxlength="80" placeholder="e.g. Rain, rescheduling to next week" value="${esc(ui.form.reason || "")}" /></div>
+      <button class="btn btn-danger btn-block" type="submit">${leaving ? "Leave event" : "Cancel pop-up"}</button>
     </form>
   </main>`;
+}
+
+function viewCreatorPieces() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const its = itemsOf(m.id);
+  return `${topbar("Your pieces", { sub: "Stock is tracked per size on every plan" })}
+  <main class="screen">
+    <button class="btn btn-primary btn-block" data-action="go" data-view="piece-form">＋ Add a piece</button>
+    <div class="section-title" style="margin-top:1.2rem"><h3>Catalog</h3><span>${its.length}</span></div>
+    ${its.length ? its.map((it) => `<div class="piece-row">
+      <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}</div>
+      <div class="body">
+        <strong>${esc(it.name)} ${isPro(m) && m.featured === it.id ? `<span class="badge badge-pro">★ Featured</span>` : ""}</strong>
+        <div class="muted small">${peso(it.price)} · ${reservedCount(it)} reserved</div>
+        <div class="size-stock">${sizesOf(it).map((z) => `<span class="ss">${esc(z)}
+          <button data-action="stock" data-item="${it.id}" data-size="${esc(z)}" data-d="-1" aria-label="One less ${esc(z)}" ${stockLeft(it, z) ? "" : "disabled"}>−</button>
+          <b>${stockLeft(it, z)}</b>
+          <button data-action="stock" data-item="${it.id}" data-size="${esc(z)}" data-d="1" aria-label="One more ${esc(z)}">+</button></span>`).join("")}</div>
+      </div>
+      <button class="icon-btn" data-action="edit-piece" data-item="${it.id}" aria-label="Edit ${esc(it.name)}">✎</button>
+    </div>`).join("") : `<p class="empty">Add your first piece so shoppers can reserve it.</p>`}
+    <p class="note-sm">The numbers are what's still available. Reserved pieces are already taken out, and go back in if a reservation is cancelled or the shopper doesn't come.</p>
+  </main>`;
+}
+
+function viewPieceForm() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const it = ui.params.item ? item(m.id, ui.params.item) : null;
+  const f = ui.form;
+  const sz = f.sizes || (it ? sizesOf(it) : []);
+  const val = (k, d) => esc(f[k] != null ? f[k] : d != null ? d : "");
+  const reservedHere = it ? reservedCount(it) : 0;
+  return `${topbar(it ? "Edit piece" : "Add a piece", { back: true })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="pieceForm" novalidate>
+      ${photoPicker(it && it.photo, "Piece photo")}
+      <div class="form-group"><span class="group-title">The piece</span>
+        <div class="field"><label for="pcName">Name</label><input id="pcName" name="name" maxlength="40" placeholder="e.g. Crochet tube top" value="${val("name", it && it.name)}" required /></div>
+        <div class="field"><label for="pcType">Type</label><select id="pcType" name="type">${ITEM_TYPES.map(([v, l]) => `<option value="${v}" ${(f.type || (it && it.type)) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="field"><label for="pcPrice">Price (₱)</label><input id="pcPrice" name="price" type="number" inputmode="numeric" min="50" max="20000" step="10" value="${val("price", it && it.price)}" required /></div>
+        <div class="field"><label for="pcDesc">Details <span class="opt">(optional)</span></label><textarea id="pcDesc" name="desc" rows="2" maxlength="140" placeholder="Material, fit, care">${val("desc", it && it.desc)}</textarea></div>
+      </div>
+      <div class="form-group"><span class="group-title">Sizes and stock</span>
+        <span class="lbl">Tap the sizes you have</span>
+        <div class="size-row">${SIZES.map((z) => `<button type="button" class="size ${sz.includes(z) ? "on" : ""}" data-action="pick-size" data-size="${z}">${z}</button>`).join("")}</div>
+        ${sz.length ? `<div class="stock-grid">${SIZES.filter((z) => sz.includes(z)).map((z) => `<div class="field"><label for="st_${z.replace(" ", "_")}">${z} in stock</label>
+          <input id="st_${z.replace(" ", "_")}" name="st_${z}" type="number" inputmode="numeric" min="0" max="200" value="${val("st_" + z, it && it.stock[z] != null ? it.stock[z] : 1)}" /></div>`).join("")}</div>` : ""}
+        <small class="hint">Count only pieces you still have. ${reservedHere ? `${reservedHere} already reserved ${reservedHere === 1 ? "is" : "are"} not included.` : ""}</small>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">${it ? "Save changes" : "Add to my shop"}</button>
+    </form>
+    ${it ? `<div class="danger-zone">
+      ${isPro(m) ? `<button class="btn btn-outline btn-block" data-action="feature-piece" data-item="${it.id}">${m.featured === it.id ? "★ Featured · Remove feature" : "★ Feature this piece on my shop page"}</button>` : ""}
+      ${isPro(m) ? `<button class="btn btn-outline btn-block" data-action="restock-alert" data-item="${it.id}" ${totalStock(it) ? "" : "disabled"}>🔔 Tell followers it's back in stock</button>` : ""}
+      <button class="link-btn danger" data-action="delete-piece" data-item="${it.id}">Delete this piece</button>
+    </div>` : ""}
+  </main>`;
+}
+
+// ----- Pro -----
+function proStats(m) {
+  const res = data.reservations.filter((r) => r.makerId === m.id);
+  const picked = res.filter((r) => r.status === "picked");
+  const noshow = res.filter((r) => r.status === "noshow");
+  const closed = picked.length + noshow.length;
+  const earnings = picked.reduce((n, r) => { const it = item(m.id, r.itemId); return n + (it ? it.price : 0); }, 0);
+  const counts = {};
+  res.filter((r) => r.status !== "cancelled" && r.status !== "maker-cancelled").forEach((r) => { counts[r.itemId] = (counts[r.itemId] || 0) + 1; });
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => ({ it: item(m.id, id), n })).filter((x) => x.it);
+  const fs = followersOf(m.id);
+  const areas = {};
+  fs.forEach((a) => { areas[a.area] = (areas[a.area] || 0) + 1; });
+  return { views: data.views[m.id] || 0, total: res.length, picked: picked.length, noshow: noshow.length,
+    rate: closed ? Math.round((picked.length / closed) * 100) : null, earnings, best,
+    areas: Object.entries(areas).sort((a, b) => b[1] - a[1]).slice(0, 3) };
 }
 
 function viewCreatorPro() {
-  const u = me();
-  if (!u || u.role !== "creator") return viewLogin();
-  const m = maker(u.makerId);
-  const its = itemsOf(m.id);
+  const m = creatorGuard();
+  if (!m) return viewLogin();
   const pro = isPro(m);
-  return `${topbar("StyleSync Pro", { sub: "Tools for creators. Never paid ranking." })}
+  const st = proStats(m);
+  const row = (label, basic, pr) => `<tr><td>${label}</td><td>${basic === true ? "✓" : basic || "—"}</td><td>${pr === true ? "✓" : pr}</td></tr>`;
+  return `${topbar("StyleSync Pro", { sub: "Extra tools. Never paid ranking." })}
   <main class="screen">
     <div class="pro-card">
       <span class="badge badge-pro" style="background:rgba(255,255,255,0.18)">FOR CREATORS</span>
-      <h3>Run your shop, not your DMs.</h3>
+      <h3>Know what sells, and sell out faster.</h3>
       <div class="pp">₱149<span>/month</span></div>
-      <ul>
-        <li>Inventory tracking that updates your "pieces left"</li>
-        <li>Custom shop page and branding</li>
-        <li>Reservation management and follower insights</li>
-      </ul>
+      <p class="pro-sub">Basic stays free with everything you need to sell. Pro adds insights and time-savers.</p>
       <button class="btn ${pro ? "btn-ghost" : "btn-light"} btn-block" data-action="toggle-pro">${pro ? "✓ Pro active (demo) · Turn off" : "Try Pro (demo, no payment)"}</button>
     </div>
-    <div class="section-title"><h3>Inventory</h3><span>${pro ? "Tap + or − to update stock" : "Pro feature"}</span></div>
-    ${its.length ? `<div class="${pro ? "" : "locked"}">
-      ${its.map((it) => `<div class="inv-row">
-        <div class="item-art" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>
-        <div class="body"><strong>${esc(it.name)}</strong><div style="color:var(--muted);font-size:0.75rem">${peso(it.price)}</div></div>
-        <div class="stepper"><button data-action="inv" data-item="${it.id}" data-d="-1" aria-label="Decrease stock" ${pro ? "" : "disabled"}>−</button><span>${stockOf(it)}</span><button data-action="inv" data-item="${it.id}" data-d="1" aria-label="Increase stock" ${pro ? "" : "disabled"}>+</button></div>
-      </div>`).join("")}
-    </div>` : `<p class="empty">Add pieces from your dashboard first.</p>`}
-    <p class="note-sm">Basic is free forever: profile, pop-up listings and reservations. Pro never changes your place on the map.</p>
+    <table class="plan-table">
+      <thead><tr><th></th><th>Basic<br/><small>Free</small></th><th>Pro<br/><small>₱149/mo</small></th></tr></thead>
+      <tbody>
+        ${row("Verified shop profile", true, true)}
+        ${row("Post and join pop-ups (no limit)", true, true)}
+        ${row("Add new public places", true, true)}
+        ${row("Pieces with stock per size", true, true)}
+        ${row("Edit stock any time", true, true)}
+        ${row("Reservations and pickup codes", true, true)}
+        ${row("See your followers", true, true)}
+        ${row("Shop insights and earnings", false, true)}
+        ${row("Pop-up day pick list + CSV export", false, true)}
+        ${row("Restock alerts to followers", false, true)}
+        ${row("Feature a piece on your shop page", false, true)}
+        ${row("Follower style and area insights", false, true)}
+        ${row("Place on the shopper map", "Same", "Same")}
+      </tbody>
+    </table>
+
+    <div class="section-title" style="margin-top:1.2rem"><h3>Shop insights</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
+    <div class="${pro ? "" : "locked blur"}">
+      <div class="insight-grid">
+        <div><b>${st.views}</b><span>Shop page views</span></div>
+        <div><b>${st.total}</b><span>Reservations</span></div>
+        <div><b>${st.rate == null ? "—" : st.rate + "%"}</b><span>Picked up (vs. no-shows)</span></div>
+        <div><b>${peso(st.earnings)}</b><span>Earned from pickups</span></div>
+      </div>
+      <div class="info-grid" style="margin-top:0.6rem">
+        <div class="info-row"><span class="ii">🔥</span><div><strong>Most reserved</strong><small>${st.best.length ? st.best.map((b) => `${esc(b.it.name)} (${b.n})`).join(" · ") : "No reservations yet"}</small></div></div>
+        <div class="info-row"><span class="ii">📍</span><div><strong>Where your followers are</strong><small>${st.areas.length ? st.areas.map(([a, n]) => `${esc(a)} (${n})`).join(" · ") : "No followers yet"}</small></div></div>
+      </div>
+    </div>
+    ${pro ? "" : `<p class="note-sm">Turn on Pro to see your real numbers. Shown blurred on Basic.</p>`}
+
+    <div class="section-title" style="margin-top:1rem"><h3>Time-savers</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
+    <button class="tool-row" data-action="${pro ? "go" : "need-pro"}" data-view="picklist"><span class="ii">📋</span><span><strong>Pop-up day pick list</strong><small>Every reservation by pop-up and day, ready to print or export as CSV.</small></span><span class="chev">›</span></button>
+    <button class="tool-row" data-action="${pro ? "tab" : "need-pro"}" data-view="creator-pieces"><span class="ii">🔔</span><span><strong>Restock alerts</strong><small>Open a piece and tell your followers it's back.</small></span><span class="chev">›</span></button>
+    <button class="tool-row" data-action="${pro ? "tab" : "need-pro"}" data-view="creator-pieces"><span class="ii">★</span><span><strong>Featured piece</strong><small>Pin one piece to the top of your own shop page. It doesn't change your place on the map.</small></span><span class="chev">›</span></button>
+    <p class="note-sm">Pro never changes where you appear on the shopper map: pop-ups are always ranked by distance and date.</p>
   </main>`;
 }
 
-// ---------- Render ----------
-function render(scrollTop) {
-  const views = {
-    welcome: viewWelcome, login: viewLogin, signup: viewSignup,
-    explore: viewExplore, popup: viewPopup, maker: viewMaker, reserved: viewReserved,
-    reservations: viewReservations, following: viewFollowing,
-    profile: viewProfile, "edit-profile": viewEditProfile, "change-password": viewChangePassword, "delete-account": viewDeleteAccount, followers: viewFollowers, user: viewUser,
-    "creator-home": viewCreatorHome, "creator-new": viewCreatorNew, "creator-pro": viewCreatorPro, "creator-item": viewCreatorItem
-  };
-  // Re-rendering the same screen keeps whatever is typed in its form
-  if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
-  $app.dataset.view = ui.view;
-  const prevScreen = $app.querySelector(".screen");
-  const keep = !scrollTop && prevScreen ? prevScreen.scrollTop : 0;
-  const focusId = document.activeElement && document.activeElement.id;
-  const selStart = document.activeElement && document.activeElement.selectionStart;
-
-  $app.innerHTML =
-    (views[ui.view] || viewWelcome)() +
-    (ui.view !== "welcome" ? tabbar() : "") +
-    (ui.sheet ? sheetReserve() : "") +
-    (ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}</div>` : "");
-
-  const screen = $app.querySelector(".screen");
-  if (screen) screen.scrollTop = keep;
-  if (ui.errorField) { const bad = $app.querySelector(`form [name="${ui.errorField}"]`); if (bad) bad.classList.add("invalid"); }
-  ["suPw", "cpNew"].forEach(updateMeter);
-  if (focusId) {
-    const el = document.getElementById(focusId);
-    if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) { /* not a text input */ } }
-  }
+function picklistRows(m) {
+  return data.reservations.filter((r) => r.makerId === m.id && activeRes(r))
+    .sort((a, b) => (a.pickupDate + a.popupId).localeCompare(b.pickupDate + b.popupId))
+    .map((r) => { const it = item(m.id, r.itemId), p = popupById(r.popupId); return { r, it, p }; });
 }
-
-// Keep typed values when a form re-renders (errors, chip toggles)
+function viewPicklist() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  if (!isPro(m)) return viewCreatorPro();
+  const rows = picklistRows(m);
+  const groups = {};
+  rows.forEach((x) => { const k = x.r.pickupDate + "|" + x.r.popupId; (groups[k] = groups[k] || []).push(x); });
+  return `${topbar("Pick list", { back: true, sub: "What to bring, and who's coming" })}
+  <main class="screen">
+    <div class="two-btn"><button class="btn btn-outline" data-action="export-csv">⬇ Export CSV</button><button class="btn btn-outline" data-action="print">🖨 Print</button></div>
+    ${rows.length ? Object.entries(groups).map(([k, list]) => {
+      const [d] = k.split("|"); const p = list[0].p;
+      const bring = {};
+      list.forEach(({ it, r }) => { if (it) { const key = it.name + " · " + r.size; bring[key] = (bring[key] || 0) + 1; } });
+      return `<div class="pick-group"><div class="day-head">${fmtDay(d)} · ${esc(p ? p.title : "Pop-up")}</div>
+        <div class="bring"><strong>Bring:</strong> ${Object.entries(bring).map(([n, c]) => `${esc(n)} ×${c}`).join(", ")}</div>
+        <table class="pick-table"><thead><tr><th>Code</th><th>Shopper</th><th>Piece</th><th>Size</th><th>Price</th></tr></thead>
+        <tbody>${list.map(({ r, it }) => `<tr><td>${r.code}</td><td>${esc(r.name)}</td><td>${esc(it ? it.name : "Removed")}</td><td>${esc(r.size)}</td><td>${it ? peso(it.price) : ""}</td></tr>`).join("")}</tbody></table></div>`;
+    }).join("") : `<div class="empty"><span class="ei">📋</span>No active reservations to pick.</div>`}
+  </main>`;
+}
+function exportCSV() {
+  const m = creatorGuard();
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [["Pickup date", "Pop-up", "Code", "Shopper", "Piece", "Size", "Price (PHP)", "Status"].map(q).join(",")];
+  picklistRows(m).forEach(({ r, it, p }) => lines.push([r.pickupDate, p ? p.title : "", r.code, r.name, it ? it.name : "", r.size, it ? it.price : "", RES_LABEL[resState(r)]].map(q).join(",")));
+  const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${m.name.replace(/[^\w]+/g, "-")}-pick-list-${todayISO()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 function captureForm() {
   const form = $app.querySelector("form");
   if (!form) return;
@@ -1231,18 +1796,91 @@ function login(acc) {
 
 // Validate first / middle / last name and birthday (sign-up and edit profile)
 function checkPerson(f, r) {
-  const first = cleanName(f.get("first")), middle = cleanName(f.get("middle")), last = cleanName(f.get("last")), dob = String(f.get("dob") || "");
+  const first = cleanName(f.get("first")), middle = cleanName(f.get("middle")), last = cleanName(f.get("last"));
   if (first.length < 1) return { error: "Please enter your first name.", field: "first" };
   if (!validName(first)) return { error: "Your first name can only use letters, spaces, hyphens, apostrophes and periods.", field: "first" };
   if (middle && !validName(middle)) return { error: "Your middle name can only use letters, spaces, hyphens, apostrophes and periods.", field: "middle" };
   if (last.length < 1) return { error: "Please enter your last name.", field: "last" };
   if (!validName(last)) return { error: "Your last name can only use letters, spaces, hyphens, apostrophes and periods.", field: "last" };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { error: "Please enter your date of birth.", field: "dob" };
+  const bd = readDate(f, "dob", "date of birth");
+  if (bd.error) return bd;
+  const dob = bd.iso;
   const age = ageOn(dob);
-  if (parseISO(dob) > new Date()) return { error: "Your birthday can't be in the future.", field: "dob" };
-  if (age > 100) return { error: "Please check your date of birth.", field: "dob" };
-  if (age < MIN_AGE[r]) return { error: r === "creator" ? "Creators must be 18 or older to sell on StyleSync." : "You must be 13 or older to use StyleSync.", field: "dob" };
+  if (parseISO(dob) > new Date()) return { error: "Your birthday can't be in the future.", field: "dob_y" };
+  if (age > 100) return { error: "Please check your date of birth.", field: "dob_y" };
+  if (age < MIN_AGE[r]) return { error: r === "creator" ? "Creators must be 18 or older to sell on StyleSync." : "You must be 13 or older to use StyleSync.", field: "dob_y" };
   return { value: { first, middle, last, dob } };
+}
+
+
+// ---------- Render ----------
+function render(scrollTop) {
+  const views = {
+    welcome: viewWelcome, login: viewLogin, signup: viewSignup, notifications: viewNotifications,
+    explore: viewExplore, popup: viewPopup, maker: viewMaker, reserved: viewReserved,
+    reservations: viewReservations, following: viewFollowing,
+    profile: viewProfile, "edit-profile": viewEditProfile, "change-password": viewChangePassword, "delete-account": viewDeleteAccount,
+    followers: viewFollowers, user: viewUser,
+    "creator-home": viewCreatorHome, "creator-popups": viewCreatorPopups, "popup-form": viewPopupForm, "venue-form": viewVenueForm,
+    "creator-join": viewCreatorJoin, "popup-cancel": viewPopupCancel, "creator-pieces": viewCreatorPieces, "piece-form": viewPieceForm,
+    "creator-pro": viewCreatorPro, picklist: viewPicklist
+  };
+  // Re-rendering the same screen keeps whatever is typed in its form
+  if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
+  $app.dataset.view = ui.view;
+  const prevScreen = $app.querySelector(".screen");
+  const keep = !scrollTop && prevScreen ? prevScreen.scrollTop : 0;
+  const focusId = document.activeElement && document.activeElement.id;
+  const selStart = document.activeElement && document.activeElement.selectionStart;
+
+  $app.innerHTML =
+    (views[ui.view] || viewWelcome)() +
+    (ui.view !== "welcome" ? tabbar() : "") +
+    (ui.sheet ? sheetReserve() : "") +
+    (ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}</div>` : "");
+
+  const screen = $app.querySelector(".screen");
+  if (screen) screen.scrollTop = keep;
+  if (ui.errorField) { const bad = $app.querySelector(`form [name="${ui.errorField}"]`); if (bad) bad.classList.add("invalid"); }
+  ["suPw", "cpNew"].forEach(updateMeter);
+  if (focusId) {
+    const el = document.getElementById(focusId);
+    if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) { /* not a text input */ } }
+  }
+}
+
+// Ask for a second tap before anything that can't be undone
+function confirmTwice(key, msg) {
+  if (ui.confirmKey === key) { ui.confirmKey = null; return true; }
+  ui.confirmKey = key;
+  toast(msg);
+  setTimeout(() => { if (ui.confirmKey === key) ui.confirmKey = null; }, 4000);
+  return false;
+}
+
+// Tell followers once when a maker's pop-up becomes visible on the map
+function announce(makerId, p) {
+  const key = p.id + ":" + makerId;
+  data.announced = data.announced || {};
+  if (data.announced[key]) return;
+  const vis = visiblePopups().find((x) => x.id === p.id && x.makers.includes(makerId));
+  if (!vis) return;
+  data.announced[key] = true;
+  const m = maker(makerId);
+  notify(followersOf(makerId).map((a) => a.id), `${m.name} will be at ${vis.title}, ${fmtRange(vis.startDate, vis.endDate)}.`, "popup", { id: vis.id });
+}
+// Only the creator's own pop-ups and events they joined (not sample events they were already listed in)
+function announceAll(makerId, venueId) {
+  popupsForMaker(makerId, true).filter(isUpcoming)
+    .filter((p) => !p.sample || (data.joins[p.id] || []).includes(makerId))
+    .filter((p) => !venueId || p.venue === venueId)
+    .forEach((p) => announce(makerId, p));
+}
+function cancelReservationsAt(popupId, makerFilter, why) {
+  data.reservations.filter((r) => r.popupId === popupId && activeRes(r) && (!makerFilter || r.makerId === makerFilter)).forEach((r) => {
+    endReservation(r, "popup-cancelled");
+    notify([r.shopperId], `${why} Your reservation ${r.code} was cancelled.`, "reservations");
+  });
 }
 
 // ---------- Events ----------
@@ -1250,34 +1888,39 @@ $app.addEventListener("click", (e) => {
   const sheet = e.target.closest("[data-stop]");
   const el = e.target.closest("[data-action]");
   if (!el) return;
-  // Clicks inside the sheet should not close it
-  if (el.dataset.action === "close-sheet" && sheet) return;
+  if (el.dataset.action === "close-sheet" && sheet) return; // clicks inside the sheet don't close it
   const a = el.dataset.action;
+  const ds = el.dataset;
+  const mid = myMakerId();
 
-  if (a === "tab") { ui.form = {}; tab(el.dataset.view); }
-  else if (a === "go") { ui.form = {}; go(el.dataset.view); }
-  else if (a === "go-replace") { ui.form = {}; ui.view = el.dataset.view; ui.params = {}; ui.error = null; ui.errorField = null; render(true); }
-  else if (a === "back") back();
-  else if (a === "signup-role") { ui.form = {}; go("signup", { role: el.dataset.role }); }
+  if (a === "tab") { ui.form = {}; ui.draftPopup = null; tab(ds.view); }
+  else if (a === "go") { ui.form = {}; const { action, view, ...params } = ds; go(view, params); }
+  else if (a === "go-replace") { ui.form = {}; ui.view = ds.view; ui.params = {}; ui.error = null; ui.errorField = null; render(true); }
+  else if (a === "back") {
+    if (ui.view === "venue-form" && ui.draftPopup) { ui.form = ui.draftPopup; ui.draftPopup = null; } else ui.form = {};
+    back();
+  }
+  else if (a === "signup-role") { ui.form = {}; go("signup", { role: ds.role }); }
   else if (a === "toggle-pw") {
-    const inp = document.getElementById(el.dataset.for);
+    const inp = document.getElementById(ds.for);
     if (inp) { inp.type = inp.type === "password" ? "text" : "password"; el.textContent = inp.type === "password" ? "Show" : "Hide"; }
   } else if (a === "pick-style") {
     captureForm();
     const cur = ui.form.styles || (me() && me().styles) || [];
-    const s = el.dataset.style;
-    ui.form.styles = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
+    ui.form.styles = cur.includes(ds.style) ? cur.filter((x) => x !== ds.style) : [...cur, ds.style];
     render();
   } else if (a === "pick-size") {
     captureForm();
-    const cur = ui.form.sizes || [];
-    const s = el.dataset.size;
-    ui.form.sizes = cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s];
+    let cur = ui.form.sizes;
+    if (!cur) { const it = ui.params.item && mid ? item(mid, ui.params.item) : null; cur = it ? sizesOf(it) : []; }
+    const s = ds.size;
+    // "One size" and lettered sizes don't mix
+    if (cur.includes(s)) cur = cur.filter((x) => x !== s);
+    else cur = s === "One size" ? ["One size"] : [...cur.filter((x) => x !== "One size"), s];
+    ui.form.sizes = cur;
     render();
-  } else if (a === "remove-photo") {
-    captureForm(); ui.form.photo = ""; render();
   } else if (a === "demo-login") {
-    const acc = data.accounts.find((x) => x.email === el.dataset.email);
+    const acc = data.accounts.find((x) => x.email === ds.email);
     if (acc) login(acc);
   } else if (a === "logout") {
     const name = me() ? me().first || me().name.split(" ")[0] : "";
@@ -1285,67 +1928,147 @@ $app.addEventListener("click", (e) => {
     ui.history = []; ui.view = "welcome"; ui.params = {}; ui.form = {};
     render(true);
     toast(`Logged out. See you, ${name}!`);
-  } else if (a === "style") { ui.style = el.dataset.style; render(); }
+  } else if (a === "remove-photo") { captureForm(); ui.form.photo = ""; render(); }
+  else if (a === "style") { ui.style = ds.style; render(); }
   else if (a === "pin") {
-    ui.activePin = el.dataset.id; render();
-    const card = $app.querySelector(`.popup-card[data-id="${el.dataset.id}"]`);
+    ui.activePin = ds.id; render();
+    const card = $app.querySelector(`.popup-card[data-id="${ds.id}"]`);
     if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
   }
-  else if (a === "open-popup") go("popup", { id: el.dataset.id });
-  else if (a === "open-maker") go("maker", { id: el.dataset.id });
-  else if (a === "preview-shop") go("maker", { id: el.dataset.id });
-  else if (a === "open-followers") go("followers", { id: el.dataset.id });
-  else if (a === "open-user") go("user", { id: el.dataset.id });
+  else if (a === "open-popup") go("popup", { id: ds.id });
+  else if (a === "open-maker" || a === "preview-shop") {
+    if (ds.id !== mid) { data.views[ds.id] = (data.views[ds.id] || 0) + 1; persist(); }
+    go("maker", { id: ds.id });
+  }
+  else if (a === "open-followers") go("followers", { id: ds.id });
+  else if (a === "open-user") go("user", { id: ds.id });
+  else if (a === "open-notif") {
+    const n = data.notifs.find((x) => x.id === ds.id);
+    if (n && n.view) { if (["reservations", "creator-home", "creator-pieces", "creator-popups"].includes(n.view)) tab(n.view); else go(n.view, n.params); }
+  }
   else if (a === "follow") {
     if (!requireShopper("follow makers")) return;
-    const u = me(), id = el.dataset.id;
+    const u = me(), id = ds.id;
     u.follows = { ...followsOf(u) };
-    if (u.follows[id]) delete u.follows[id]; else u.follows[id] = isoDate(new Date());
+    if (u.follows[id]) delete u.follows[id];
+    else { u.follows[id] = todayISO(); notify([creatorAccountOf(id)], `${u.name} started following ${maker(id).name}.`, "user", { id: u.id }); }
     persist();
     toast(u.follows[id] ? `You'll get alerts from ${maker(id).name}` : `Unfollowed ${maker(id).name}`);
   } else if (a === "open-item") {
     if (!requireShopper("reserve pieces")) return;
-    ui.sheet = { makerId: el.dataset.maker, itemId: el.dataset.item, size: null, popupId: null };
+    ui.sheet = { makerId: ds.maker, itemId: ds.item, size: null, popupId: null, day: null };
     render();
   } else if (a === "close-sheet") { ui.sheet = null; render(); }
-  else if (a === "size") { ui.sheet.size = el.dataset.size; render(); }
+  else if (a === "size") { ui.sheet.size = ds.size; render(); }
+  else if (a === "pick-day") { ui.sheet.day = ds.day; render(); }
   else if (a === "confirm-reserve") {
-    const s = ui.sheet, it = item(s.makerId, s.itemId), u = me();
+    const s = ui.sheet, u = me(), it = item(s.makerId, s.itemId), p = popupById(s.popupId);
+    if (!u || !it || !p) return;
+    if (stockLeft(it, s.size) <= 0) { toast(`Sorry, size ${s.size} just sold out`); return render(); }
+    if (!pickupDays(p).includes(s.day)) { toast("That pickup day is no longer available"); return render(); }
+    if (data.reservations.some((r) => r.shopperId === u.id && r.itemId === it.id && activeRes(r))) { toast("You already reserved this piece"); return; }
     let code;
     do { code = "SS-" + String(Math.floor(1000 + Math.random() * 9000)); } while (data.reservations.some((r) => r.code === code));
-    const p = everyPopup().find((x) => x.id === s.popupId);
-    data.reservations.push({ code, itemId: s.itemId, makerId: s.makerId, size: s.size, popupId: s.popupId, shopperId: u.id, name: u.name, status: "reserved", date: p ? p.date : "" });
-    data.inventory[it.id] = Math.max(0, stockOf(it) - 1);
+    data.reservations.push({ code, itemId: it.id, makerId: s.makerId, size: s.size, popupId: p.id, pickupDate: s.day, shopperId: u.id, name: u.name, status: "reserved", createdAt: todayISO() });
+    changeStock(s.makerId, it.id, s.size, -1);
+    notify([creatorAccountOf(s.makerId)], `New reservation ${code}: ${it.name} (${s.size}) by ${u.name}, pickup ${fmtDay(s.day)} at ${p.title}.`, "creator-home");
     persist();
     go("reserved", { code });
   } else if (a === "cancel-res") {
-    const r = data.reservations.find((x) => x.code === el.dataset.code);
-    if (r) { const it = item(r.makerId, r.itemId); if (it) data.inventory[it.id] = stockOf(it) + 1; }
-    data.reservations = data.reservations.filter((x) => x.code !== el.dataset.code);
+    const r = data.reservations.find((x) => x.code === ds.code);
+    if (!r || !confirmTwice("c" + r.code, "Tap Cancel again to confirm")) return;
+    endReservation(r, "cancelled");
+    notify([creatorAccountOf(r.makerId)], `${r.name} cancelled reservation ${r.code}. The piece is back in stock.`, "creator-home");
     persist(); toast("Reservation cancelled");
-  } else if (a === "mark-picked") {
-    const r = data.reservations.find((x) => x.code === el.dataset.code);
-    if (r) r.status = "picked";
-    persist(); toast("Marked as picked up and paid");
+  } else if (a === "res-picked") {
+    const r = data.reservations.find((x) => x.code === ds.code);
+    if (r) { r.status = "picked"; r.closedAt = todayISO(); persist(); toast("Marked as picked up and paid"); }
+  } else if (a === "res-noshow") {
+    const r = data.reservations.find((x) => x.code === ds.code);
+    if (!r) return;
+    endReservation(r, "noshow");
+    notify([r.shopperId], `${maker(r.makerId).name} marked reservation ${r.code} as not picked up.`, "reservations");
+    persist(); toast("Marked as not picked up. The piece is back in stock.");
+  } else if (a === "res-maker-cancel") {
+    const r = data.reservations.find((x) => x.code === ds.code);
+    if (!r || !confirmTwice("m" + r.code, "Tap Cancel again to cancel this shopper's reservation")) return;
+    endReservation(r, "maker-cancelled");
+    notify([r.shopperId], `${maker(r.makerId).name} cancelled your reservation ${r.code}. Sorry for the trouble.`, "reservations");
+    persist(); toast("Reservation cancelled and the shopper was notified");
   } else if (a === "toggle-pro") {
-    const m = maker(myMakerId());
+    const m = maker(mid);
     m.pro = !m.pro; persist();
-    toast(m.pro ? "Pro turned on (demo)" : "Back to Basic");
-  } else if (a === "inv") {
-    const it = item(myMakerId(), el.dataset.item);
-    data.inventory[it.id] = Math.max(0, stockOf(it) + Number(el.dataset.d));
-    persist(); render();
+    toast(m.pro ? "Pro turned on (demo)" : "Back to Basic. All your pieces, stock and pop-ups stay.");
+  } else if (a === "need-pro") {
+    toast("That's a Pro tool. Tap \"Try Pro (demo)\" at the top to use it.");
   } else if (a === "simulate-verify") {
-    const m = maker(myMakerId());
-    m.verified = true; persist();
+    const m = maker(mid);
+    m.verified = true; announceAll(m.id); persist();
     toast("Verified! Your pop-ups are now on the map.");
-  }
+  } else if (a === "approve-venue") {
+    const v = venue(ds.id);
+    if (v) { v.status = "approved"; announceAll(mid, v.id); persist(); toast(`${v.name} is approved for pop-ups`); }
+  } else if (a === "new-venue") {
+    captureForm();
+    ui.draftPopup = { ...ui.form };
+    ui.form = {};
+    go("venue-form");
+  } else if (a === "pick-map") {
+    const svg = el.closest("svg");
+    const box = svg.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * MW, y = ((e.clientY - box.top) / box.height) * MH;
+    const ll = unproj(x, y);
+    // Write into the hidden inputs too, because render() re-reads the form
+    const form = el.closest("form");
+    form.querySelector('[name="lat"]').value = ll.lat.toFixed(5);
+    form.querySelector('[name="lng"]').value = ll.lng.toFixed(5);
+    render();
+  } else if (a === "join-event") {
+    const p = popupById(ds.id);
+    if (!p || !mid) return;
+    const clash = clashFor(mid, p, p.id);
+    if (clash) { toast(`That overlaps with ${clash.title}. Leave or change that one first.`); return; }
+    data.leaves[p.id] = (data.leaves[p.id] || []).filter((x) => x !== mid);
+    if (!p.makers.includes(mid)) data.joins[p.id] = [...(data.joins[p.id] || []), mid];
+    const host = p.createdBy && creatorAccountOf(p.createdBy);
+    if (host) notify([host], `${maker(mid).name} joined your pop-up ${p.title}.`, "popup", { id: p.id });
+    announce(mid, popupById(p.id));
+    persist();
+    tab("creator-popups");
+    toast(maker(mid).verified ? `You joined ${p.title}` : `Joined. It shows on the map once you're verified.`);
+  } else if (a === "edit-piece") { ui.form = {}; go("piece-form", { item: ds.item }); }
+  else if (a === "stock") {
+    changeStock(mid, ds.item, ds.size, Number(ds.d));
+    persist(); render();
+  } else if (a === "feature-piece") {
+    const m = maker(mid);
+    m.featured = m.featured === ds.item ? null : ds.item; persist();
+    toast(m.featured ? "Featured at the top of your shop page" : "Feature removed");
+  } else if (a === "restock-alert") {
+    const it = item(mid, ds.item);
+    data.restockSent = data.restockSent || {};
+    if (data.restockSent[it.id] === todayISO()) { toast("You already sent a restock alert for this piece today"); return; }
+    const fs = followersOf(mid);
+    notify(fs.map((x) => x.id), `${maker(mid).name}: ${it.name} is back in stock.`, "maker", { id: mid });
+    data.restockSent[it.id] = todayISO(); persist();
+    toast(`Restock alert sent to ${fs.length} ${fs.length === 1 ? "follower" : "followers"}`);
+  } else if (a === "delete-piece") {
+    const it = item(mid, ds.item);
+    const n = reservedCount(it);
+    if (n) { toast(`${n} active ${n === 1 ? "reservation" : "reservations"} for this piece. Mark ${n === 1 ? "it" : "them"} picked up or cancel first.`); return; }
+    if (!confirmTwice("d" + it.id, "Tap Delete again to remove this piece")) return;
+    data.items[mid] = itemsOf(mid).filter((x) => x.id !== it.id);
+    if (maker(mid).featured === it.id) maker(mid).featured = null;
+    persist(); ui.form = {}; back(); toast("Piece deleted");
+  } else if (a === "export-csv") exportCSV();
+  else if (a === "print") window.print();
 });
 
 $app.addEventListener("change", (e) => {
   const a = e.target.dataset.action;
   if (a === "sort") { ui.sort = e.target.value; render(); }
-  if (a === "pickup") { ui.sheet.popupId = e.target.value; render(); }
+  if (a === "pickup") { ui.sheet.popupId = e.target.value; ui.sheet.day = null; render(); }
+  if (a === "date-part") { captureForm(); render(); } // month/year changes how many days the month has
   if (a === "photo" && e.target.files && e.target.files[0]) {
     captureForm();
     readPhoto(e.target.files[0], (dataUrl) => { ui.form.photo = dataUrl; render(); });
@@ -1359,10 +2082,9 @@ $app.addEventListener("input", (e) => {
   if (t.dataset.count) { const c = document.getElementById(t.dataset.count); if (c) c.textContent = t.value.length; }
   if (["first", "middle", "last"].includes(t.name)) {
     const form = t.form, pv = document.getElementById("namePreview");
-    if (pv) pv.textContent = fullName({ first: cleanName(form.first.value) || "First", middle: cleanName(form.middle.value), last: cleanName(form.last.value) || "Last" }) ;
+    if (pv) pv.textContent = fullName({ first: cleanName(form.first.value) || "First", middle: cleanName(form.middle.value), last: cleanName(form.last.value) || "Last" });
   }
 });
-
 $app.addEventListener("submit", (e) => {
   e.preventDefault();
   const id = e.target.id;
@@ -1450,17 +2172,24 @@ $app.addEventListener("submit", (e) => {
     if (!f.get("sure")) return fail("Please tick the box to confirm.", "sure");
     if (u.role === "creator") {
       const mid = u.makerId;
+      // Shoppers with active reservations at this shop are told, then the shop is removed
+      data.reservations.filter((r) => r.makerId === mid && activeRes(r)).forEach((r) => {
+        notify([r.shopperId], `${maker(mid).name} closed their StyleSync shop, so your reservation ${r.code} was cancelled.`, "reservations");
+      });
       data.makers = data.makers.filter((m) => m.id !== mid);
       delete data.items[mid];
-      data.creatorPopups = data.creatorPopups.filter((p) => !p.makers.includes(mid));
+      data.popups.filter((p) => p.createdBy === mid && p.status === "active").forEach((p) => { p.status = "cancelled"; });
+      Object.keys(data.joins).forEach((k) => { data.joins[k] = data.joins[k].filter((x) => x !== mid); });
       data.reservations = data.reservations.filter((r) => r.makerId !== mid);
       data.accounts.forEach((a) => { if (a.follows && a.follows[mid]) { a.follows = { ...a.follows }; delete a.follows[mid]; } });
     } else {
-      data.reservations.filter((r) => r.shopperId === u.id && r.status === "reserved").forEach((r) => {
-        const it = item(r.makerId, r.itemId); if (it) data.inventory[it.id] = stockOf(it) + 1;
+      data.reservations.filter((r) => r.shopperId === u.id && activeRes(r)).forEach((r) => {
+        changeStock(r.makerId, r.itemId, r.size, +1);
+        notify([creatorAccountOf(r.makerId)], `Reservation ${r.code} was cancelled because the shopper deleted their account.`, "creator-home");
       });
       data.reservations = data.reservations.filter((r) => r.shopperId !== u.id);
     }
+    data.notifs = data.notifs.filter((n) => n.to !== u.id);
     data.accounts = data.accounts.filter((a) => a.id !== u.id);
     data.session = null;
     persist();
@@ -1469,36 +2198,139 @@ $app.addEventListener("submit", (e) => {
     return toast("Your account was deleted");
   }
 
-  if (id === "itemForm") {
-    const name = str("name"), price = Number(f.get("price")), stock = Number(f.get("stock"));
-    const sizes = ui.form.sizes || [];
-    if (name.length < 3) return fail("Please give the piece a name.");
-    if (!(price >= 50 && price <= 20000)) return fail("Enter a price between ₱50 and ₱20,000.");
-    if (!(stock >= 1 && stock <= 200)) return fail("Enter how many pieces you have (1 to 200).");
-    if (!sizes.length) return fail("Pick at least one size.");
-    const mid = myMakerId();
-    data.items[mid] = [...itemsOf(mid), { id: "it" + Date.now().toString(36), name, price, type: str("type"), sizes: SIZES.filter((z) => sizes.includes(z)), stock }];
-    persist();
-    ui.form = {};
-    back();
-    return toast("Piece added to your shop");
+
+  // ----- Creator: post or edit a pop-up -----
+  if (id === "popupForm") {
+    const m = maker(myMakerId());
+    const editing = ui.params.id ? data.popups.find((p) => p.id === ui.params.id) : null;
+    const title = str("title"), desc = str("desc"), vid = str("venue");
+    if (title.length < 3) return fail("Give your pop-up a name (at least 3 characters).", "title");
+    const v = venue(vid);
+    if (!v || (v.status !== "approved" && v.addedBy !== m.id)) return fail("Choose a public place for your pop-up.", "venue");
+    const sd = readDate(f, "st", "first day");
+    if (sd.error) return fail(sd.error, sd.field);
+    const ed = readDate(f, "en", "last day");
+    if (ed.error) return fail(ed.error, ed.field);
+    const startDate = sd.iso, endDate = ed.iso, t = todayISO();
+    const start = readTime(f, "op"), end = readTime(f, "cl");
+    // Editing a pop-up that already started may keep its original first day
+    if (startDate < t && !(editing && startDate === editing.startDate)) return fail("The first day can't be in the past.", "st_d");
+    if (endDate < startDate) return fail("The last day can't be before the first day.", "en_d");
+    if (daysBetween(startDate, endDate) > 13) return fail("A pop-up can run for up to 14 days. Post another one for longer events.", "en_d");
+    if (daysBetween(t, startDate) > 365) return fail("You can post pop-ups up to a year ahead.", "st_y");
+    if (end <= start) return fail("Closing time must be after opening time.", "cl_h");
+    if (endDate === t && end <= nowHHMM()) return fail("Closing time on the last day has already passed.", "cl_h");
+    const draft = { startDate, endDate, start, end };
+    const clash = clashFor(m.id, draft, editing && editing.id);
+    if (clash) return fail(`This overlaps with your pop-up "${clash.title}" (${fmtRange(clash.startDate, clash.endDate)}, ${fmtTime(clash.start)}–${fmtTime(clash.end)}). Change the dates or hours.`, "st_d");
+
+    if (editing) {
+      const changed = editing.startDate !== startDate || editing.endDate !== endDate || editing.start !== start || editing.end !== end || editing.venue !== vid;
+      Object.assign(editing, { title, desc, venue: vid, startDate, endDate, start, end });
+      if (changed) {
+        data.reservations.filter((r) => r.popupId === editing.id && activeRes(r)).forEach((r) => {
+          if (r.pickupDate < startDate || r.pickupDate > endDate) {
+            endReservation(r, "popup-cancelled");
+            notify([r.shopperId], `${title} no longer runs on ${fmtDay(r.pickupDate)}, so reservation ${r.code} was cancelled. You can reserve again for a new day.`, "reservations");
+          } else {
+            notify([r.shopperId], `${title} changed: now ${fmtRange(startDate, endDate)}, ${fmtTime(start)}–${fmtTime(end)} at ${v.name}. Your reservation ${r.code} still stands.`, "popup", { id: editing.id });
+          }
+        });
+      }
+      persist(); ui.form = {};
+      tab("creator-popups");
+      return toast("Pop-up updated");
+    }
+    const p = { id: uid("c"), title, desc, venue: vid, startDate, endDate, start, end, makers: [m.id], createdBy: m.id, status: "active" };
+    data.popups.push(p);
+    announce(m.id, p);
+    persist(); ui.form = {};
+    tab("creator-popups");
+    const reason = hiddenReason({ ...p, makers: [m.id] });
+    const when = { "Venue in review": "once the place is approved", "Shop not verified yet": "once your shop is verified" }[reason];
+    return toast(reason ? `Saved. It goes on the shopper map ${when || "soon"}.` : "Published! It's on the shopper map now.");
   }
 
-  if (id === "newPopup") {
-    const title = str("title");
-    const date = str("date"), start = str("start"), end = str("end");
-    if (title.length < 3 || !date || !start || !end) { toast("Please add a name, date and time"); return; }
-    if (end <= start) { toast("End time must be after the start"); return; }
+  // ----- Creator: add a new public place -----
+  if (id === "venueForm") {
     const m = maker(myMakerId());
-    data.creatorPopups.push({ id: "c" + Date.now(), title, venue: str("venue"), date, start, end, makers: [m.id] });
+    const name = str("name"), street = str("street"), lat = Number(f.get("lat")), lng = Number(f.get("lng"));
+    if (name.length < 3) return fail("Please enter the name of the place.", "name");
+    if (street.length < 3) return fail("Please enter the street or building.", "street");
+    if (!lat || !lng) return fail("Tap the map to pin where the place is.", null);
+    if (!f.get("public")) return fail("StyleSync only lists public places. Please confirm this isn't a private home.", "public");
+    const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const same = data.venues.find((v) => norm(v.name) === norm(name));
+    if (same) return fail(`"${same.name}" is already listed${same.status !== "approved" ? " (in review)" : ""}. Choose it from the list instead.`, "name");
+    const near = data.venues.find((v) => km(v, { lat, lng }) < 0.05);
+    if (near) return fail(`That pin is right on "${near.name}", which is already listed. Use it, or move the pin if this is a different place.`, null);
+    const v = { id: uid("v"), name, type: str("type"), street, barangay: str("barangay"), landmark: str("landmark"), lat, lng, status: "pending", addedBy: m.id };
+    data.venues.push(v);
     persist();
-    tab("creator-home");
-    toast(m.verified ? "Published! It's on the shopper map now." : "Saved. It goes public once you're verified.");
+    ui.form = { ...(ui.draftPopup || {}), venue: v.id };
+    ui.draftPopup = null;
+    back();
+    return toast("Place added. It's selected for your pop-up and in review.");
+  }
+
+  // ----- Creator: cancel own pop-up, or leave an event -----
+  if (id === "cancelForm") {
+    const mid = myMakerId();
+    const p = popupById(ui.params.id);
+    const reason = str("reason");
+    const why = (txt) => txt + (reason ? ` Reason: ${reason}.` : "");
+    if (!p) return;
+    if (p.createdBy === mid) {
+      const rec = data.popups.find((x) => x.id === p.id);
+      rec.status = "cancelled";
+      cancelReservationsAt(p.id, null, why(`${p.title} (${fmtRange(p.startDate, p.endDate)}) was cancelled.`));
+      p.makers.filter((x) => x !== mid).forEach((x) => notify([creatorAccountOf(x)], why(`${maker(mid).name} cancelled ${p.title}, which you joined.`), "creator-popups"));
+      persist(); ui.form = {};
+      tab("creator-popups");
+      return toast("Pop-up cancelled. Shoppers with reservations were notified.");
+    }
+    if (p.makers.includes(mid)) {
+      if ((data.joins[p.id] || []).includes(mid)) data.joins[p.id] = data.joins[p.id].filter((x) => x !== mid);
+      else data.leaves[p.id] = [...(data.leaves[p.id] || []), mid];
+      cancelReservationsAt(p.id, mid, why(`${maker(mid).name} won't be at ${p.title} after all.`));
+      persist(); ui.form = {};
+      tab("creator-popups");
+      return toast(`You left ${p.title}`);
+    }
+  }
+
+  // ----- Creator: add or edit a piece -----
+  if (id === "pieceForm") {
+    const mid = myMakerId();
+    const it = ui.params.item ? item(mid, ui.params.item) : null;
+    const name = str("name"), price = Number(f.get("price"));
+    const sizes = ui.form.sizes || (it ? sizesOf(it) : []);
+    if (name.length < 3) return fail("Please give the piece a name (at least 3 characters).", "name");
+    if (!Number.isInteger(price) || price < 50 || price > 20000) return fail("Enter a whole-peso price between ₱50 and ₱20,000.", "price");
+    if (!sizes.length) return fail("Tap at least one size.", null);
+    const stock = {};
+    for (const z of SIZES.filter((x) => sizes.includes(x))) {
+      const raw = f.get("st_" + z);
+      const n = raw === null || raw === "" ? NaN : Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 200) return fail(`Enter how many ${z} you have (0 to 200).`, "st_" + z);
+      stock[z] = n;
+    }
+    if (it) {
+      const dropped = sizesOf(it).filter((z) => !sizes.includes(z) && reservedCount(it, z));
+      if (dropped.length) return fail(`Size ${dropped.join(", ")} has active reservations, so it can't be removed yet.`, null);
+      Object.assign(it, { name, price, type: str("type"), desc: str("desc"), stock });
+      if (ui.form.photo != null) it.photo = ui.form.photo || null;
+    } else {
+      data.items[mid] = [...itemsOf(mid), { id: uid("it"), name, price, type: str("type"), desc: str("desc"), stock, photo: ui.form.photo || null }];
+    }
+    persist(); ui.form = {};
+    back();
+    return toast(it ? "Piece updated" : "Piece added to your shop");
   }
 });
 
 document.getElementById("resetDemo")?.addEventListener("click", () => {
-  try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
+  try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(OLD_STORE_KEY); } catch (e) { /* ignore */ }
   location.reload();
 });
 
