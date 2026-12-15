@@ -828,7 +828,8 @@ function topbar(title, opts = {}) {
   const u = me();
   const n = unreadCount();
   const right = u
-    ? `<div class="top-actions"><button class="bell" data-action="go" data-view="notifications" aria-label="Notifications${n ? `, ${n} unread` : ""}">🔔${n ? `<span class="dot">${n > 9 ? "9+" : n}</span>` : ""}</button>
+    ? `<div class="top-actions"><button class="bell" data-action="open-messages" aria-label="Messages${msgUnread() ? `, ${msgUnread()} unread` : ""}">💬${msgUnread() ? `<span class="dot">${msgUnread() > 9 ? "9+" : msgUnread()}</span>` : ""}</button>
+       <button class="bell" data-action="go" data-view="notifications" aria-label="Notifications${n ? `, ${n} unread` : ""}">🔔${n ? `<span class="dot">${n > 9 ? "9+" : n}</span>` : ""}</button>
        <button class="me-btn" data-action="tab" data-view="profile" aria-label="My profile">${personAvatar(u, "xs")}</button></div>`
     : `<span class="demo-pill">Demo</span>`;
   return `<header class="topbar">${left}<h2>${title}${opts.sub ? `<span class="sub">${opts.sub}</span>` : ""}</h2>${right}</header>`;
@@ -1400,7 +1401,8 @@ function viewMaker() {
       <button class="followers-link" data-action="open-followers" data-id="${m.id}">${fs.length ? avatarStack(fs) : ""}<span><strong>${fs.length}</strong> ${fs.length === 1 ? "follower" : "followers"} ›</span></button>
       ${own ? `<div class="follow-row"><button class="btn btn-light" data-action="tab" data-view="creator-pieces">Manage your pieces</button></div>` : `<div class="follow-row">
         <button class="btn ${following ? "btn-ghost" : "btn-light"}" data-action="follow" data-id="${m.id}">${following ? "✓ Following" : "♥ Follow for pop-up alerts"}</button>
-        ${m.contact ? `<a class="btn btn-ghost" href="${esc(m.contact)}" target="_blank" rel="noopener">💬 ${contactLabel(m.contact)}</a>` : ""}
+        ${role() !== "creator" ? `<button class="btn btn-ghost" data-action="open-chat" data-maker="${m.id}">💬 Message</button>` : ""}
+        ${m.contact ? `<a class="btn btn-ghost" href="${esc(m.contact)}" target="_blank" rel="noopener">↗ ${contactLabel(m.contact)}</a>` : ""}
       </div>`}
     </div>
     <nav class="jump-row" aria-label="Jump to section">
@@ -1466,6 +1468,7 @@ function viewPiece() {
           : total > 0 ? (ups.length ? `<button class="btn btn-primary btn-block" data-action="open-item" data-maker="${m.id}" data-item="${it.id}">Reserve for pickup</button>` : `<p class="owner-note">No upcoming pop-up to pick this up from yet.${stores.length ? " You can visit their store below." : ""}</p>`)
           : `<button class="btn ${watching ? "btn-outline" : "btn-primary"} btn-block" data-action="watch-stock" data-item="${it.id}" data-maker="${m.id}">${watching ? "✓ We'll tell you when it's back · Undo" : "🔔 Notify me when it's back in stock"}</button>`}
         ${!own && isPro(m) && m.customOrders ? `<button class="btn btn-outline btn-block" data-action="go" data-view="request-form" data-maker="${m.id}" data-item="${it.id}">✂️ Request a custom version</button>` : ""}
+        ${!own && role() !== "creator" ? `<button class="btn btn-ghost btn-block" data-action="open-chat" data-maker="${m.id}" data-kind="piece" data-ref="${it.id}">💬 Ask ${esc(m.name)} about this piece</button>` : ""}
       </div>
       <div class="section-title" style="margin-top:1rem"><h3>Where to get it</h3></div>
       ${ups.map((p) => popupCard(p)).join("")}
@@ -1553,7 +1556,7 @@ function resCard(r, forCreator, compact) {
     <div class="top"><div><strong>${esc(name)}</strong> · ${esc(r.size)}<div class="muted">${who}${it ? " · " + peso(it.price) : ""}</div></div>
       <span class="status ${st}">${RES_LABEL[st]}</span></div>
     <div class="muted" style="margin-top:0.35rem">📍 ${esc(p ? p.title : "Pop-up")} · pickup ${fmtDay(r.pickupDate)}${p ? " · " + fmtTime(p.start) + "–" + fmtTime(p.end) : ""}</div>
-    <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong>${!forCreator && st === "reserved" && p ? ` · <a class="link-btn inline" href="${directionsUrl(venue(p.venue))}" target="_blank" rel="noopener">Directions</a>` : ""}</div>
+    <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong>${!forCreator && st === "reserved" && p ? ` · <a class="link-btn inline" href="${directionsUrl(venue(p.venue))}" target="_blank" rel="noopener">Directions</a>` : ""}${!compact && buyer && (st === "reserved" || st === "overdue") ? ` · <button class="link-btn inline" data-action="open-chat" data-maker="${r.makerId}" data-shopper="${r.shopperId}" data-kind="reservation" data-ref="${r.code}">💬 Message</button>` : ""}</div>
     ${!forCreator && st === "overdue" ? `<p class="note-sm" style="margin:0.4rem 0 0">The pickup day has passed. The maker will mark it as picked up or not picked up.</p>` : ""}
     ${actions ? `<div class="res-actions">${actions}</div>` : ""}
   </div>`;
@@ -2171,6 +2174,7 @@ function viewRequest() {
       ${q.quote ? `<div class="info-row quote"><span class="ii">💬</span><div><strong>Quote: ${peso(q.quote.price)}, ready ${fmtDay(q.quote.readyDate)}</strong><small>${esc(q.quote.note || "")}</small></div></div>` : ""}
       ${q.reason ? `<div class="info-row"><span class="ii">ℹ️</span><div><strong>Reason</strong><small>${esc(q.reason)}</small></div></div>` : ""}
     </div>
+    ${sh && ["new", "quoted", "accepted"].includes(q.status) ? `<button class="btn btn-ghost btn-block chat-cta" data-action="open-chat" data-maker="${q.makerId}" data-shopper="${q.shopperId}" data-kind="request" data-ref="${q.id}">💬 Message ${esc(forCreator ? sh.first || sh.name : m.name)} to clarify details</button>` : ""}
     <div style="margin-top:0.9rem">${actions}</div>
     <p class="note-sm">No payment happens in the app. The shopper pays the maker at pickup, by GCash or cash.</p>
   </main>`;
@@ -2290,7 +2294,7 @@ function render(scrollTop) {
     "creator-join": viewCreatorJoin, "popup-cancel": viewPopupCancel, "creator-pieces": viewCreatorPieces, "piece-form": viewPieceForm,
     "creator-pro": viewCreatorPro, picklist: viewPicklist,
     search: viewSearch, piece: viewPiece, stores: viewStores, "store-form": viewStoreForm,
-    "request-form": viewRequestForm, "google-finish": viewGoogleFinish, requests: viewRequests, request: viewRequest, "post-form": viewPostForm
+    "request-form": viewRequestForm, "google-finish": viewGoogleFinish, messages: viewMessages, chat: viewChat, requests: viewRequests, request: viewRequest, "post-form": viewPostForm
   };
   // Re-rendering the same screen keeps whatever is typed in its form
   if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
@@ -2665,6 +2669,7 @@ $app.addEventListener("submit", (e) => {
       data.reservations = data.reservations.filter((r) => r.shopperId !== u.id);
     }
     data.notifs = data.notifs.filter((n) => n.to !== u.id);
+    data.threads = (data.threads || []).filter((t) => (u.role === "creator" ? t.makerId !== u.makerId : t.shopperId !== u.id));
     data.accounts = data.accounts.filter((a) => a.id !== u.id);
     data.session = null;
     persist();
@@ -3272,5 +3277,305 @@ $app.addEventListener("submit", (e) => {
     login(acc);
   }
 });
+
+
+// ---------- Messages between shoppers and creators ----------
+// One conversation per shopper and shop. A message can be "about" a custom request, a piece or a reservation,
+// and the chat pins that order's details at the top so both sides look at the same thing.
+if (!Array.isArray(data.threads)) data.threads = [];
+const threadId = (shopperId, makerId) => `th_${shopperId}_${makerId}`;
+const threadById = (id) => data.threads.find((t) => t.id === id);
+const minsAgo = (n) => new Date(Date.now() - n * 60000).toISOString();
+const PAY_WORDS = /\b(gcash|maya|paymaya|bank|transfer|deposit|down ?payment|dp|pay first|send (the )?money|advance payment)\b/i;
+
+if (!data.msgSeeded) {
+  const seed = (shopperId, makerId, msgs, seenS, seenM) => {
+    if (!account(shopperId) || !maker(makerId)) return;
+    const id = threadId(shopperId, makerId);
+    if (threadById(id)) return;
+    data.threads.push({ id, shopperId, makerId, seen: { shopper: seenS, maker: seenM },
+      msgs: msgs.map(([by, text, mins, ctx], k) => ({ id: id + "_" + k, by, text, at: minsAgo(mins), ctx: ctx || null })) });
+  };
+  // Miguel and Sulat Studio sort out the painted name on his custom cap
+  seed("s4", "m4", [
+    ["shopper", "Hi! For the cap, can the name be in white block letters?", 2900, { kind: "request", id: "rq1" }],
+    ["maker", "Yes, white block letters. Just to be sure: MIGUEL, all capitals, on the left side?", 2860],
+    ["shopper", "Left side, all capitals. Thank you!", 2800],
+    ["maker", "Got it. I sent you the quote. It'll be ready before the birthday.", 1500]
+  ], minsAgo(1400), minsAgo(1500));
+  // Ana asks Retaso Reworks about her cropped jacket (Retaso hasn't read it yet)
+  seed("s2", "m1", [
+    ["shopper", "Hi! For my cropped jacket, 20 inches is measured from the shoulder down. Is that okay?", 95, { kind: "request", id: "rq2" }],
+    ["shopper", "Also, can the floral patches be mostly blue?", 93]
+  ], minsAgo(93), null);
+  // Ana checks a pickup time with Puntada Crochet
+  seed("s2", "m3", [
+    ["shopper", "Hello! Can I pick up my crochet top around 5 PM?", 240, { kind: "reservation", id: "SS-4821" }]
+  ], minsAgo(240), null);
+  data.msgSeeded = true;
+  persist();
+}
+
+function mySide(th) {
+  if (!th) return null;
+  if (myMakerId() === th.makerId) return "maker";
+  if (me() && me().id === th.shopperId) return "shopper";
+  return null;
+}
+function myThreads() {
+  const u = me();
+  if (!u) return [];
+  const mine = u.role === "creator" ? data.threads.filter((t) => t.makerId === u.makerId) : data.threads.filter((t) => t.shopperId === u.id);
+  return mine.filter((t) => t.msgs.length && account(t.shopperId) && maker(t.makerId))
+    .sort((a, b) => b.msgs[b.msgs.length - 1].at.localeCompare(a.msgs[a.msgs.length - 1].at));
+}
+function threadUnread(th, side) {
+  const last = th.msgs[th.msgs.length - 1];
+  return !!last && last.by !== side && (!th.seen[side] || last.at > th.seen[side]);
+}
+function msgUnread() {
+  const u = me();
+  if (!u) return 0;
+  const side = u.role === "creator" ? "maker" : "shopper";
+  return myThreads().filter((t) => threadUnread(t, side)).length;
+}
+
+// What a message is about, with the details both sides should agree on
+function ctxInfo(ctx, th) {
+  if (!ctx) return null;
+  if (ctx.kind === "request") {
+    const q = data.requests.find((x) => x.id === ctx.id);
+    if (!q) return null;
+    return { label: `Custom ${typeLabel(q.type).toLowerCase()} · ${q.size}`, icon: "✂️", status: REQ_LABEL[q.status],
+      rows: [["🎨", q.color], ["📝", q.notes], ["📅", `Needed by ${fmtDay(q.neededBy)}${q.budget ? " · budget " + peso(q.budget) : ""}`],
+        ...(q.quote ? [["💬", `Quote ${peso(q.quote.price)}, ready ${fmtDay(q.quote.readyDate)}`]] : [])],
+      open: `data-action="go" data-view="request" data-id="${q.id}"`, openLabel: "Open request" };
+  }
+  if (ctx.kind === "piece") {
+    const it = item(th.makerId, ctx.id);
+    if (!it) return null;
+    const left = totalStock(it);
+    return { label: it.name, icon: "👕", status: left ? `${left} left` : "Sold out",
+      rows: [["🏷️", `${peso(it.price)} · sizes ${sizesOf(it).join(", ")}`]],
+      open: `data-action="open-piece" data-maker="${th.makerId}" data-item="${it.id}"`, openLabel: "Open piece" };
+  }
+  if (ctx.kind === "reservation") {
+    const r = data.reservations.find((x) => x.code === ctx.id);
+    if (!r) return null;
+    const it = item(r.makerId, r.itemId), p = popupById(r.popupId);
+    return { label: `Reservation ${r.code}`, icon: "🧾", status: RES_LABEL[resState(r)],
+      rows: [["👕", `${it ? it.name : "Piece"} · size ${r.size}${it ? " · " + peso(it.price) : ""}`],
+        ["📍", `${p ? p.title : "Pop-up"} · pickup ${fmtDay(r.pickupDate)}${p ? ", " + fmtTime(p.start) + "–" + fmtTime(p.end) : ""}`]],
+      open: `data-action="tab" data-view="${mySide(th) === "maker" ? "creator-home" : "reservations"}"`, openLabel: mySide(th) === "maker" ? "Open dashboard" : "Open reservations" };
+  }
+  return null;
+}
+
+function chatQuickReplies(side, kind) {
+  if (side === "maker") {
+    if (kind === "request") return ["Can you send a reference photo?", "What are your measurements (chest, waist, length)?", "Is a close shade of the color okay?", "Before I start: is everything in your request correct?"];
+    if (kind === "reservation") return ["See you at the pop-up!", "Please come before closing time.", "Your piece is set aside."];
+    return ["Thanks for messaging!", "Yes, it's available.", "I'll check and get back to you."];
+  }
+  if (kind === "request") return ["Here's a reference photo.", "Can I change the color?", "When will it be ready?"];
+  if (kind === "piece") return ["Is this still available?", "What are the exact measurements?", "Can you show another photo?"];
+  if (kind === "reservation") return ["Can I pick up at a different time?", "I'm on my way.", "Can someone else pick it up for me?"];
+  return ["Hi! Will you have a pop-up soon?", "Do you take custom orders?"];
+}
+
+function viewMessages() {
+  const u = me();
+  if (!u) return viewLogin();
+  const side = u.role === "creator" ? "maker" : "shopper";
+  const ths = myThreads();
+  return `${topbar("Messages", { back: true, sub: side === "maker" ? "Chats with shoppers" : "Chats with makers" })}
+  <main class="screen">
+    ${ths.length ? ths.map((t) => {
+      const last = t.msgs[t.msgs.length - 1];
+      const other = side === "maker" ? account(t.shopperId) : maker(t.makerId);
+      const ci = ctxInfo([...t.msgs].reverse().find((x) => x.ctx)?.ctx, t);
+      const unread = threadUnread(t, side);
+      return `<button class="thread-row ${unread ? "unread" : ""}" data-action="open-thread" data-id="${t.id}">
+        ${side === "maker" ? personAvatar(other) : avatar(other)}
+        <span class="tr-body"><span class="tr-top"><strong>${esc(other.name)}</strong><small>${timeAgo(last.at)}</small></span>
+          ${ci ? `<span class="tr-about">${ci.icon} ${esc(ci.label)}</span>` : ""}
+          <span class="tr-last">${last.by === side ? "You: " : ""}${last.photo && !last.text ? "📷 Photo" : esc(last.text)}</span></span>
+        ${unread ? `<i class="tr-dot" aria-label="Unread"></i>` : ""}</button>`;
+    }).join("")
+    : `<div class="empty"><span class="ei">💬</span>${side === "maker" ? "When shoppers message you about a piece, a reservation or a custom order, it shows up here." : "Message a maker from their shop page, a piece or your custom request."}</div>
+       ${side === "shopper" ? `<button class="btn btn-outline btn-block" data-action="tab" data-view="search">🔍 Find a shop</button>` : ""}`}
+  </main>`;
+}
+
+function dayLabel(iso) {
+  const d = iso.slice(0, 10), t = new Date();
+  const local = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  const day = local(new Date(iso));
+  if (day === local(t)) return "Today";
+  if (day === local(new Date(t.getTime() - 86400000))) return "Yesterday";
+  return fmtDay(day || d);
+}
+const clock = (iso) => { const x = new Date(iso); return fmtTime(`${String(x.getHours()).padStart(2, "0")}:${String(x.getMinutes()).padStart(2, "0")}`); };
+
+function viewChat() {
+  const th = threadById(ui.params.id);
+  const side = mySide(th);
+  if (!th || !side) return viewMessages();
+  // Opening the chat marks it read
+  const last = th.msgs[th.msgs.length - 1];
+  if (last && threadUnread(th, side)) { th.seen[side] = new Date().toISOString(); persist(); }
+  const m = maker(th.makerId), sh = account(th.shopperId);
+  const other = side === "maker" ? sh : m;
+  const pinnedCtx = ui.chatCtx || ([...th.msgs].reverse().find((x) => x.ctx) || {}).ctx;
+  const pin = ctxInfo(pinnedCtx, th);
+  const otherSeen = th.seen[side === "maker" ? "shopper" : "maker"];
+  const myLast = [...th.msgs].reverse().find((x) => x.by === side);
+  let prevDay = "", prevCtx = "";
+  const bubbles = th.msgs.map((x) => {
+    const mine = x.by === side;
+    const dl = dayLabel(x.at);
+    const sep = dl !== prevDay ? `<div class="day-sep"><span>${dl}</span></div>` : "";
+    prevDay = dl;
+    const ck = x.ctx ? x.ctx.kind + x.ctx.id : "";
+    const ci = x.ctx && ck !== prevCtx ? ctxInfo(x.ctx, th) : null;
+    if (x.ctx) prevCtx = ck;
+    const warn = !mine && side === "shopper" && PAY_WORDS.test(x.text || "");
+    return `${sep}<div class="msg ${mine ? "mine" : "theirs"}">
+      ${ci ? `<span class="msg-about">${ci.icon} About: ${esc(ci.label)}</span>` : ""}
+      <div class="bubble">${x.photo ? `<img src="${x.photo}" alt="Photo sent in chat" />` : ""}${x.text ? `<span>${esc(x.text)}</span>` : ""}</div>
+      <small>${clock(x.at)}${mine && x === myLast && otherSeen && otherSeen >= x.at ? " · Seen" : ""}</small>
+      ${warn ? `<div class="pay-warn">⚠️ On StyleSync you pay at pickup. Be careful about sending money before you see your piece.</div>` : ""}
+    </div>`;
+  }).join("");
+  const f = ui.form;
+  const lastCtx = ([...th.msgs].reverse().find((x) => x.ctx) || {}).ctx;
+  const sameCtx = ui.chatCtx && lastCtx && lastCtx.kind === ui.chatCtx.kind && lastCtx.id === ui.chatCtx.id;
+  const ctxNow = ui.chatCtx && !sameCtx ? ctxInfo(ui.chatCtx, th) : null;
+  const quick = chatQuickReplies(side, pinnedCtx ? pinnedCtx.kind : null);
+  const counterpart = side === "maker" ? th.shopperId : creatorAccountOf(th.makerId);
+  return `${topbar(esc(other.name), { back: true, sub: side === "maker" ? "Shopper · " + esc(sh.area) : esc(m.style) + " · " + esc(m.area) })}
+  <main class="screen chat-screen">
+    <button class="chat-who" ${side === "maker" ? `data-action="open-user" data-id="${sh.id}"` : `data-action="open-maker" data-id="${m.id}"`}>
+      ${side === "maker" ? personAvatar(sh, "xs") : avatar(m, "xs")}<span>${side === "maker" ? "View their profile" : "View shop"}</span><span class="chev">›</span></button>
+    ${pin ? `<div class="pin-card">
+      <div class="pin-top"><span>${pin.icon} <strong>${esc(pin.label)}</strong></span><span class="badge badge-soft">${esc(pin.status)}</span></div>
+      ${pin.rows.map(([i, t]) => `<div class="pin-row"><span>${i}</span><span>${esc(t)}</span></div>`).join("")}
+      <div class="pin-foot"><small>${side === "maker" ? "Check these details with the shopper before you start." : "Make sure these details are right before the maker starts."}</small><button class="link-btn sm" ${pin.open}>${pin.openLabel} ›</button></div>
+    </div>` : ""}
+    <p class="chat-safety">🔒 Keep chats here so there's a record. Payment happens at pickup, never in chat.</p>
+    <div class="msgs">${bubbles || `<p class="empty sm">Say hi to ${esc(other.name)}.</p>`}</div>
+    <div class="chat-quick">${quick.map((q) => `<button type="button" class="chip" data-action="chat-quick" data-text="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    ${counterpart ? `<button class="link-btn sm demo-switch" data-action="chat-switch" data-acc="${counterpart}">🧪 Demo: reply as ${esc(other.name)}</button>` : ""}
+    <form id="chatForm" class="composer" novalidate>
+      ${ctxNow ? `<div class="about-chip">${ctxNow.icon} About: ${esc(ctxNow.label)} <button type="button" data-action="chat-ctx-clear" aria-label="Remove">✕</button></div>` : ""}
+      ${ui.chatPhoto ? `<div class="chat-photo-prev"><img src="${ui.chatPhoto}" alt="Photo to send" /><button type="button" data-action="chat-photo-clear" aria-label="Remove photo">✕</button></div>` : ""}
+      <div class="composer-row">
+        <label class="attach" title="Attach a photo" aria-label="Attach a photo">📷<input type="file" accept="image/png, image/jpeg, image/webp" data-action="chat-photo" hidden /></label>
+        <textarea id="chatText" name="text" rows="1" maxlength="500" placeholder="Write a message…">${esc(f.text || "")}</textarea>
+        <button class="send-btn" type="submit" aria-label="Send">➤</button>
+      </div>
+    </form>
+  </main>`;
+}
+
+function scrollChatEnd() {
+  const s = $app.querySelector(".chat-screen");
+  if (!s) return;
+  s.scrollTop = s.scrollHeight;
+  // Photos change the height once they load
+  s.querySelectorAll(".bubble img").forEach((im) => { if (!im.complete) im.addEventListener("load", () => { s.scrollTop = s.scrollHeight; }, { once: true }); });
+}
+// Opens (or starts) the conversation between a shopper and a shop
+function openChat(shopperId, makerId, ctx) {
+  let th = threadById(threadId(shopperId, makerId));
+  if (!th) {
+    th = { id: threadId(shopperId, makerId), shopperId, makerId, seen: { shopper: null, maker: null }, msgs: [] };
+    data.threads.push(th);
+  }
+  ui.form = {}; ui.chatPhoto = null;
+  ui.chatCtx = ctx || null;
+  go("chat", { id: th.id });
+  scrollChatEnd();
+}
+// Bigger than profile photos, so reference pictures stay readable
+function readChatPhoto(file, done) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return toast("Please choose a JPG, PNG or WebP image");
+  if (file.size > 8 * 1024 * 1024) return toast("That photo is over 8 MB");
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    const k = Math.min(1, 720 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    done(c.toDataURL("image/jpeg", 0.72));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("Couldn't read that image"); };
+  img.src = url;
+}
+
+$app.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, ds = el.dataset;
+  if (a === "open-messages") { ui.form = {}; go("messages"); }
+  else if (a === "open-thread") { ui.form = {}; ui.chatCtx = null; ui.chatPhoto = null; go("chat", { id: ds.id }); scrollChatEnd(); }
+  else if (a === "open-chat") {
+    const ctx = ds.kind ? { kind: ds.kind, id: ds.ref } : null;
+    if (myMakerId() && myMakerId() === ds.maker) return openChat(ds.shopper, ds.maker, ctx);
+    if (!requireShopper("message makers")) return;
+    openChat(me().id, ds.maker, ctx);
+  } else if (a === "chat-quick") {
+    const t = document.getElementById("chatText");
+    if (t) { t.value = ds.text; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  } else if (a === "chat-ctx-clear") { captureFormSafe(); ui.chatCtx = null; render(); scrollChatEnd(); }
+  else if (a === "chat-photo-clear") { captureFormSafe(); ui.chatPhoto = null; render(); scrollChatEnd(); }
+  else if (a === "chat-switch") {
+    const acc = account(ds.acc);
+    const id = ui.params.id;
+    if (!acc) return;
+    data.session = acc.id; persist();
+    $app.dataset.view = ""; // don't carry the typed text over to the other account
+    ui.history = []; ui.form = {}; ui.chatCtx = null; ui.chatPhoto = null;
+    ui.view = "chat"; ui.params = { id };
+    render(true); scrollChatEnd();
+    toast(`Now viewing as ${acc.first || acc.name}`);
+  }
+});
+function captureFormSafe() { if ($app.querySelector("#chatForm")) { const t = document.getElementById("chatText"); if (t) ui.form.text = t.value; } }
+
+$app.addEventListener("change", (e) => {
+  if (e.target.dataset.action !== "chat-photo") return;
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  readChatPhoto(file, (src) => { captureFormSafe(); ui.chatPhoto = src; render(); scrollChatEnd(); });
+});
+
+$app.addEventListener("keydown", (e) => {
+  if (e.target.id === "chatText" && e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    e.target.form.requestSubmit();
+  }
+});
+
+$app.addEventListener("submit", (e) => {
+  if (e.target.id !== "chatForm") return;
+  e.preventDefault();
+  const th = threadById(ui.params.id), side = mySide(th);
+  if (!th || !side) return;
+  const text = String(new FormData(e.target).get("text") || "").trim().slice(0, 500);
+  if (!text && !ui.chatPhoto) return toast("Write a message first");
+  const at = new Date().toISOString();
+  const lastCtx = ([...th.msgs].reverse().find((x) => x.ctx) || {}).ctx;
+  const ctx = ui.chatCtx && !(lastCtx && lastCtx.kind === ui.chatCtx.kind && lastCtx.id === ui.chatCtx.id) ? ui.chatCtx : null;
+  th.msgs.push({ id: th.id + "_" + Date.now().toString(36), by: side, text, photo: ui.chatPhoto || null, at, ctx });
+  th.seen[side] = at;
+  persist();
+  e.target.reset();
+  ui.form = {}; ui.chatPhoto = null; ui.chatCtx = null;
+  render(); scrollChatEnd();
+  const t = document.getElementById("chatText"); if (t) t.focus();
+});
+
 
 render(true);
