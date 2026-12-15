@@ -478,7 +478,10 @@ function visiblePopups() {
 const sortKey = (p) => (nextOpenDay(p) || p.startDate) + p.start;
 function rankedPopups() {
   let list = visiblePopups();
-  if (ui.style !== "All") list = list.filter((p) => p.makers.some((id) => maker(id).style === ui.style));
+  if (ui.style === "For you") {
+    const fol = me() ? followsOf(me()) : {}, styles = prefStyles();
+    list = list.filter((p) => p.makers.some((id) => fol[id] || styles.includes(maker(id).style)));
+  } else if (ui.style !== "All") list = list.filter((p) => p.makers.some((id) => maker(id).style === ui.style));
   list.sort(ui.sort === "distance" ? (a, b) => a.distance - b.distance || sortKey(a).localeCompare(sortKey(b)) : (a, b) => sortKey(a).localeCompare(sortKey(b)) || a.distance - b.distance);
   return list;
 }
@@ -563,6 +566,138 @@ function requireShopper(reason) {
   go("login", { reason: "Log in or sign up to " + reason + "." });
   return false;
 }
+
+// ---------- Stores, posts, custom orders, plan limits ----------
+const LIMITS = {
+  pieces: (m) => (isPro(m) ? Infinity : 15),
+  photos: (m) => (isPro(m) ? 5 : 1),
+  stores: (m) => (isPro(m) ? 5 : 1)
+};
+const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+
+// A maker's permanent store or branch (shops open to the public, never a home)
+const SEED_STORES = {
+  m5: [{ id: "st51", name: "Tela Atelier Studio Store", street: "Don Alfaro Street", barangay: "Tetuan", landmark: "2nd floor, above the pharmacy",
+    lat: 6.9195, lng: 122.0862, days: [1, 2, 3, 4, 5, 6], open: "10:00", close: "18:00", status: "approved" }],
+  m1: [
+    { id: "st11", name: "Retaso Reworks Shop", street: "Tumaga Road", barangay: "Tumaga", landmark: "Beside the barangay hall",
+      lat: 6.9365, lng: 122.0745, days: [2, 3, 4, 5, 6], open: "09:00", close: "17:00", status: "approved" },
+    { id: "st12", name: "Retaso Kiosk at Paseo", street: "Valderosa Street", barangay: "Pueblo", landmark: "Kiosk 4, Paseo del Mar",
+      lat: 6.9022, lng: 122.0728, days: [5, 6, 0], open: "16:00", close: "21:00", status: "approved" }
+  ]
+};
+function seedPosts() {
+  const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  return {
+    m4: [{ id: "po41", kind: "New drop", title: "Vinta sail tees in 6 new colors", text: "They land at Sunset Makers Market this Saturday. Reserve early, only 2 per size.", at: ago(1) }],
+    m1: [{ id: "po11", kind: "Restock", title: "Retaso totes are back", text: "Eight new patchwork totes from this month's denim offcuts.", at: ago(3) }]
+  };
+}
+function seedRequests() {
+  const t = todayISO();
+  return [
+    { id: "rq1", makerId: "m4", shopperId: "s4", type: "hat", basedOn: "i42", size: "One size", color: "Navy cap, white vinta sail", notes: "Can you paint my name (MIGUEL) on the side? It's a birthday gift.",
+      budget: 600, neededBy: addDays(t, 12), pickup: "popup", status: "quoted", createdAt: addDays(t, -2),
+      quote: { price: 550, readyDate: addDays(t, 7), note: "Name in white brush letters. Ready for pickup at my next pop-up." } },
+    { id: "rq2", makerId: "m1", shopperId: "s2", type: "jacket", basedOn: "i11", size: "M", color: "Light denim with floral patches", notes: "Same style as your patchwork jacket but cropped, around 20 inches long.",
+      budget: 1300, neededBy: addDays(t, 20), pickup: "store", status: "new", createdAt: addDays(t, -1) }
+  ];
+}
+// Older saved data doesn't have these fields yet
+function normalizeData() {
+  if (!Array.isArray(data.requests)) data.requests = seedRequests();
+  if (!data.stockWatch) data.stockWatch = {};
+  const posts = seedPosts();
+  data.makers.forEach((m) => {
+    if (m.stores === undefined) m.stores = JSON.parse(JSON.stringify(SEED_STORES[m.id] || []));
+    if (m.posts === undefined) m.posts = posts[m.id] || [];
+    if (m.customOrders === undefined) m.customOrders = ["m1", "m4"].includes(m.id);
+  });
+  Object.values(data.items).forEach((list) => list.forEach((it) => {
+    if (!Array.isArray(it.photos)) it.photos = it.photo ? [it.photo] : [];
+    delete it.photo;
+  }));
+}
+normalizeData();
+
+// ---------- Stores ----------
+const storesOf = (m, all) => (m.stores || []).filter((s) => all || s.status === "approved");
+function fmtDays(days) {
+  const ord = DAY_ORDER.filter((d) => days.includes(d));
+  if (ord.length === 7) return "Daily";
+  // Collapse consecutive runs (Mon–Sat)
+  const idx = ord.map((d) => DAY_ORDER.indexOf(d));
+  const runs = [];
+  idx.forEach((i) => { const r = runs[runs.length - 1]; if (r && i === r[1] + 1) r[1] = i; else runs.push([i, i]); });
+  return runs.map(([a, b]) => (a === b ? WEEK[DAY_ORDER[a]] : `${WEEK[DAY_ORDER[a]]}–${WEEK[DAY_ORDER[b]]}`)).join(", ");
+}
+function storeOpenNow(s) {
+  const now = nowHHMM();
+  return s.days.includes(new Date().getDay()) && s.open <= now && now < s.close;
+}
+const directionsUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+
+// ---------- Recommendations and search ----------
+const prefStyles = () => (me() && me().role === "shopper" && me().styles) || [];
+function recommendedShops(limit = 6) {
+  const u = me();
+  const follows = u ? followsOf(u) : {};
+  const styles = prefStyles();
+  // Shops in the shopper's styles come first, then other popular shops they don't follow yet
+  return data.makers
+    .filter((m) => m.verified && !follows[m.id] && m.id !== myMakerId())
+    .map((m) => ({ m, score: (styles.includes(m.style) ? 100 : 0) + followersOf(m.id).length + (popupsForMaker(m.id).length ? 5 : 0) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.m);
+}
+const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const matches = (q, ...fields) => { const n = norm(q).trim(); return !n || fields.some((f) => norm(f).includes(n)); };
+const typeLabel = (t) => (ITEM_TYPES.find(([v]) => v === t) || [t, t])[1];
+
+// ---------- Back-in-stock alerts (free for every shopper) ----------
+function afterStockChange(makerId, it, beforeTotal) {
+  if (beforeTotal > 0 || totalStock(it) <= 0) return;
+  const watchers = data.stockWatch[it.id] || [];
+  if (watchers.length) notify(watchers, `${it.name} from ${maker(makerId).name} is back in stock.`, "piece", { maker: makerId, item: it.id });
+  delete data.stockWatch[it.id];
+}
+
+// ---------- Calendar file for a pop-up ----------
+function downloadICS(p, onlyDay) {
+  const dt = (d, t) => d.replace(/-/g, "") + "T" + t.replace(":", "") + "00";
+  const v = venue(p.venue);
+  const start = onlyDay || p.startDate;
+  const count = onlyDay ? 1 : daysBetween(p.startDate, p.endDate) + 1;
+  const escI = (s) => String(s).replace(/[\\,;]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//StyleSync//Prototype//EN", "BEGIN:VEVENT",
+    `UID:${p.id}-${start}@stylesync`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`,
+    `DTSTART:${dt(start, p.start)}`, `DTEND:${dt(start, p.end)}`, count > 1 ? `RRULE:FREQ=DAILY;COUNT=${count}` : null,
+    `SUMMARY:${escI(p.title)}`, `LOCATION:${escI(v.name + ", " + venueAddress(v))}`, `DESCRIPTION:${escI("Found on StyleSync. " + (p.desc || ""))}`,
+    "END:VEVENT", "END:VCALENDAR"].filter(Boolean);
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = p.title.replace(/[^\w]+/g, "-") + ".ics";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- Contact link ----------
+function cleanContact(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return { value: "" };
+  if (/^@[\w.]{2,30}$/.test(s)) return { value: "https://www.instagram.com/" + s.slice(1) };
+  try {
+    const u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s);
+    if (!/(^|\.)(facebook\.com|fb\.com|m\.me|messenger\.com|instagram\.com|tiktok\.com)$/i.test(u.hostname)) return { error: "Use a Facebook, Messenger, Instagram or TikTok link (or an @Instagram handle)." };
+    return { value: u.href };
+  } catch (e) { return { error: "That link doesn't look right. Try copying it from your browser." }; }
+}
+const contactLabel = (url) => (/instagram/.test(url) ? "Message on Instagram" : /tiktok/.test(url) ? "Open TikTok" : "Message on Facebook");
+
+const REQ_LABEL = { new: "Waiting for quote", quoted: "Quote received", accepted: "Accepted", declined: "Declined by maker", rejected: "Quote declined", cancelled: "Cancelled", done: "Completed" };
 function garment(type, color) {
   const c = color, s = "rgba(255,255,255,0.55)";
   const shapes = {
@@ -708,14 +843,16 @@ function tabbar() {
   const tabs = r === "creator"
     ? [["creator-home", "▦", "Dashboard", creatorPending], ["creator-popups", "📍", "Pop-ups", 0], ["creator-pieces", "👕", "Pieces", 0], ["creator-pro", "★", "Pro", 0], ["profile", "☺", "Profile", 0]]
     : r === "shopper"
-      ? [["explore", "◎", "Explore", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes], ["profile", "☺", "Profile", 0]]
-      : [["explore", "◎", "Explore", 0], ["login", "→", "Log in", 0], ["signup", "＋", "Sign up", 0]];
+      ? [["explore", "◎", "Explore", 0], ["search", "🔍", "Search", 0], ["following", "♥", "Following", 0], ["reservations", "▤", "Reserved", myRes + data.requests.filter((q) => q.shopperId === u.id && q.status === "quoted").length], ["profile", "☺", "Profile", 0]]
+      : [["explore", "◎", "Explore", 0], ["search", "🔍", "Search", 0], ["login", "→", "Log in", 0], ["signup", "＋", "Sign up", 0]];
   const map = {
     popup: r === "creator" ? "creator-popups" : "explore", maker: r === "creator" ? "creator-pieces" : "explore",
     followers: r === "creator" ? "profile" : "explore", user: r === "creator" ? "creator-home" : "explore",
     "edit-profile": "profile", "change-password": "profile", "delete-account": "profile", reserved: "reservations",
     "popup-form": "creator-popups", "venue-form": "creator-popups", "creator-join": "creator-popups", "popup-cancel": "creator-popups",
-    "piece-form": "creator-pieces", "picklist": "creator-pro"
+    "piece-form": "creator-pieces", "picklist": "creator-pro",
+    piece: r === "creator" ? "creator-pieces" : "explore", stores: "profile", "store-form": "profile",
+    "request-form": "explore", requests: "creator-pro", request: r === "creator" ? "creator-pro" : "reservations", "post-form": "creator-pro"
   };
   const current = map[ui.view] || ui.view;
   return `<nav class="tabbar ${tabs.length > 4 ? "five" : ""}" aria-label="App sections">${tabs.map(([v, i, l, c]) =>
@@ -968,7 +1105,7 @@ function viewProfile() {
     <div class="pad">
       <p class="bio">${u.bio ? esc(u.bio) : `<span class="muted">No bio yet. Tell makers what you like.</span>`}</p>
       ${u.styles && u.styles.length ? `<div class="chips wrap tags">${u.styles.map((s) => `<span class="chip on">${esc(s)}</span>`).join("")}</div>` : ""}
-      ${profileStats([[Object.keys(followsOf(u)).length, "Following", `data-action="tab" data-view="following"`], [mine.filter((r) => r.status === "reserved").length, "Reserved", `data-action="tab" data-view="reservations"`], [mine.filter((r) => r.status === "picked").length, "Picked up"]])}
+      ${profileStats([[Object.keys(followsOf(u)).length, "Following", `data-action="tab" data-view="following"`], [mine.filter((r) => r.status === "reserved").length, "Reserved", `data-action="tab" data-view="reservations"`], [mine.filter((r) => r.status === "picked").length, "Picked up", `data-action="tab" data-view="reservations"`]])}
       <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit profile</button>
       <div class="section-title" style="margin-top:1.2rem"><h3>Makers you follow</h3><span>They can see your public profile</span></div>
       ${followedMakersList(u)}
@@ -990,9 +1127,11 @@ function viewCreatorProfile(u) {
     </div>
     <div class="pad">
       <p class="bio">${m.bio ? esc(m.bio) : `<span class="muted">No shop description yet.</span>`}</p>
-      ${profileStats([[fs.length, "Followers", `data-action="open-followers" data-id="${m.id}"`], [itemsOf(m.id).length, "Pieces"], [popupsForMaker(m.id, true).filter(isUpcoming).length, "Upcoming pop-ups"]])}
+      ${profileStats([[fs.length, "Followers", `data-action="open-followers" data-id="${m.id}"`], [itemsOf(m.id).length, "Pieces", `data-action="tab" data-view="creator-pieces"`], [popupsForMaker(m.id, true).filter(isUpcoming).length, "Upcoming pop-ups", `data-action="tab" data-view="creator-popups"`]])}
       <button class="btn btn-outline btn-block" data-action="go" data-view="edit-profile">✎ Edit shop profile</button>
       ${m.verified ? `<button class="btn btn-outline btn-block" style="margin-top:0.5rem" data-action="preview-shop" data-id="${m.id}">👁 See my shop as shoppers do</button>` : ""}
+      <button class="tool-row" style="margin-top:0.8rem" data-action="go" data-view="stores"><span class="ii">🏬</span><span><strong>Store locations</strong><small>${storesOf(m, true).length ? storesOf(m, true).map((x) => esc(x.name)).join(" · ") : "Add your physical store so shoppers get directions"}</small></span><span class="chev">›</span></button>
+      <div class="info-row" style="margin-top:0.4rem"><span class="ii">💬</span><div><strong>${m.contact ? esc(contactLabel(m.contact)) : "No contact link yet"}</strong><small>${m.contact ? esc(m.contact) : "Add your Facebook, Messenger or Instagram link in Edit shop profile"}</small></div></div>
       <div class="section-title" style="margin-top:1.2rem"><h3>Followers</h3><button class="link-btn sm" data-action="open-followers" data-id="${m.id}">See all</button></div>
       ${fs.length ? fs.slice(0, 3).map(followerRow(m.id)).join("") : `<p class="empty">No followers yet. Share your shop at your next pop-up.</p>`}
       ${accountSection(u)}
@@ -1019,6 +1158,7 @@ function viewEditProfile() {
         <div class="field"><label for="edShop">Shop or brand name</label><input id="edShop" name="shop" maxlength="30" value="${val("shop", m.name)}" required /></div>
         <div class="field"><label for="edStyle">Main style</label><select id="edStyle" name="style">
           ${STYLES.slice(1).map((s) => `<option ${(f.style || m.style) === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+        <div class="field"><label for="edContact">Facebook, Messenger or Instagram link <span class="opt">(optional)</span></label><input id="edContact" name="contact" maxlength="120" placeholder="e.g. facebook.com/puntadacrochet or @puntada" value="${val("contact", m.contact)}" /></div>
       </div>` : ""}
       <div class="form-group"><span class="group-title">${creator ? "About your shop" : "About you"}</span>
         <div class="field"><label for="edArea">Area in Zamboanga City</label><select id="edArea" name="area">
@@ -1155,15 +1295,26 @@ function popupCard(p, rank, opts = {}) {
 function viewExplore() {
   const list = rankedPopups();
   const u = me();
-  return `${topbar(u && u.role === "shopper" ? `Hi, ${esc(u.first || u.name.split(" ")[0])}` : "This week near you", { sub: `${list.length} upcoming pop-ups · Zamboanga City` })}
+  const shopper = u && u.role === "shopper";
+  const recs = role() !== "creator" ? recommendedShops() : [];
+  const styles = prefStyles();
+  const chips = (shopper ? ["For you"] : []).concat(STYLES);
+  return `${topbar(shopper ? `Hi, ${esc(u.first || u.name.split(" ")[0])}` : "This week near you", { sub: `${list.length} upcoming pop-ups · Zamboanga City` })}
   <main class="screen">
     ${role() === "guest" ? `<div class="guest-banner"><span>Browsing as a guest.</span><button class="link-btn" data-action="go" data-view="signup">Sign up</button> to follow and reserve.</div>` : ""}
     ${role() === "creator" ? `<div class="guest-banner"><span>Shopper preview of the map.</span><button class="link-btn" data-action="tab" data-view="creator-home">Back to dashboard</button></div>` : ""}
+    <button class="search-bar" data-action="tab" data-view="search">🔍 <span>Search shops, pop-ups and pieces</span></button>
+    ${recs.length ? `<div class="section-title"><h3>${styles.length ? "Recommended for you" : "Popular local shops"}</h3>${styles.length ? `<span>Based on ${esc(styles.slice(0, 2).join(", "))}</span>` : ""}</div>
+      <div class="shop-scroller">${recs.map((m) => `<button class="shop-card" data-action="open-maker" data-id="${m.id}">${avatar(m, "lg")}
+        <strong>${esc(m.name)}</strong><span>${esc(m.style)}${styles.includes(m.style) ? " ✨" : ""}</span><small>${followersOf(m.id).length} followers${storesOf(m).length ? " · has a store" : ""}</small></button>`).join("")}</div>`
+      : shopper && !styles.length ? `<button class="pro-teaser" data-action="go" data-view="edit-profile">✨ <span><strong>Get shop recommendations</strong>Pick the styles you like on your profile.</span><span class="chev">›</span></button>` : ""}
+    ${shopper && !styles.length && recs.length ? `<button class="link-btn sm" style="margin:-0.3rem 0 0.8rem" data-action="go" data-view="edit-profile">✨ Pick your styles for better recommendations</button>` : ""}
     <div class="loc-row">📍 Showing distance from <strong>${esc(USER_LOC.name)}</strong></div>
     <div class="map-wrap">${mapSVG(list)}<span class="map-caption">Stylized map · approximate locations · green = open now</span></div>
     <div class="chips" role="group" aria-label="Filter by style">
-      ${STYLES.map((s) => `<button class="chip ${ui.style === s ? "on" : ""}" data-action="style" data-style="${esc(s)}">${esc(s)}</button>`).join("")}
+      ${chips.map((c) => `<button class="chip ${ui.style === c ? "on" : ""} ${c === "For you" ? "foryou" : ""}" data-action="style" data-style="${esc(c)}">${c === "For you" ? "✨ " : ""}${esc(c)}</button>`).join("")}
     </div>
+    ${ui.style === "For you" ? `<p class="note-sm" style="margin:-0.2rem 0 0.6rem;text-align:left">Pop-ups with makers you follow${styles.length ? " or in your styles: " + esc(styles.join(", ")) : ""}.</p>` : ""}
     <div class="fair-banner"><span aria-hidden="true">⚖️</span> Ranked by distance and date only. No one can pay to rank higher.</div>
     <div class="section-title">
       <h3>Pop-ups</h3>
@@ -1172,7 +1323,7 @@ function viewExplore() {
         <option value="date" ${ui.sort === "date" ? "selected" : ""}>Soonest first</option>
       </select>
     </div>
-    ${list.length ? list.map((p, i) => popupCard(p, i + 1)).join("") : `<div class="empty"><span class="ei">🔍</span>No upcoming pop-ups for this style. Try another filter.</div>`}
+    ${list.length ? list.map((p, i) => popupCard(p, i + 1)).join("") : `<div class="empty"><span class="ei">🔍</span>${ui.style === "For you" ? "No pop-ups match your follows or styles yet. Try All." : "No upcoming pop-ups for this style. Try another filter."}</div>`}
   </main>`;
 }
 
@@ -1203,7 +1354,8 @@ function viewPopup() {
         <div class="info-row"><span class="ii">💳</span><div><strong>Pay at the pop-up</strong><small>GCash or cash, directly to the maker</small></div></div>
       </div>
       <p class="safety">🛡️ StyleSync only maps public venues and meetup points, never a creator's home address.</p>
-      <a class="btn btn-outline btn-block" href="${maps}" target="_blank" rel="noopener">🧭 Get directions</a>
+      <div class="two-btn"><a class="btn btn-outline" href="${maps}" target="_blank" rel="noopener">🧭 Get directions</a>
+        <button class="btn btn-outline" data-action="ics" data-id="${p.id}">📅 Add to calendar</button></div>
       ${mine && p.status === "active" && !isOver(p) ? `<div class="two-btn" style="margin-top:0.6rem">
         ${p.createdBy === mid ? `<button class="btn btn-outline" data-action="go" data-view="popup-form" data-id="${p.id}">✎ Edit</button>
           <button class="btn btn-outline danger-text" data-action="go" data-view="popup-cancel" data-id="${p.id}">Cancel pop-up</button>`
@@ -1220,10 +1372,11 @@ function viewPopup() {
 function itemCard(m, it, own) {
   const total = totalStock(it);
   const featured = isPro(m) && m.featured === it.id;
-  return `<button class="item-card ${featured ? "featured" : ""}" data-action="${own ? "edit-piece" : "open-item"}" data-maker="${m.id}" data-item="${it.id}" ${!own && total <= 0 ? "disabled" : ""}>
-    <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}${featured ? `<span class="feat">★ Featured</span>` : ""}</div>
+  const photo = it.photos && it.photos[0];
+  return `<button class="item-card ${featured ? "featured" : ""} ${total <= 0 ? "soldout" : ""}" data-action="${own ? "edit-piece" : "open-piece"}" data-maker="${m.id}" data-item="${it.id}">
+    <div class="item-art" style="${artBg(m.color)}">${photo ? `<img src="${photo}" alt="" />` : garment(it.type, m.color)}${featured ? `<span class="feat">★ Featured</span>` : ""}${it.photos && it.photos.length > 1 ? `<span class="photo-count">📷 ${it.photos.length}</span>` : ""}</div>
     <div class="ib"><strong>${esc(it.name)}</strong><span class="price">${peso(it.price)}</span>
-      <div class="stock">${total > 0 ? sizesOf(it).map((z) => `<span class="sz ${stockLeft(it, z) ? "" : "out"}">${esc(z === "One size" ? "1 size" : z)}</span>`).join("") : "Sold out"}</div></div>
+      <div class="stock">${total > 0 ? sizesOf(it).map((z) => `<span class="sz ${stockLeft(it, z) ? "" : "out"}">${esc(z === "One size" ? "1 size" : z)}</span>`).join("") : `<span class="sold">Sold out</span>`}</div></div>
   </button>`;
 }
 
@@ -1235,8 +1388,11 @@ function viewMaker() {
   const following = !!(u && followsOf(u)[m.id]);
   const ups = popupsForMaker(m.id, own).filter(isUpcoming);
   const fs = followersOf(m.id);
+  const stores = storesOf(m, own);
+  const posts = (m.posts || []).slice().sort((a, b) => b.at.localeCompare(a.at));
   let its = itemsOf(m.id).slice();
   if (isPro(m) && m.featured) its.sort((a, b) => (b.id === m.featured) - (a.id === m.featured));
+  const custom = isPro(m) && m.customOrders && !own;
   return `${topbar(esc(m.name), { back: true })}
   <main class="screen no-pad">
     <div class="hero-band">
@@ -1249,13 +1405,77 @@ function viewMaker() {
       <button class="followers-link" data-action="open-followers" data-id="${m.id}">${fs.length ? avatarStack(fs) : ""}<span><strong>${fs.length}</strong> ${fs.length === 1 ? "follower" : "followers"} ›</span></button>
       ${own ? `<div class="follow-row"><button class="btn btn-light" data-action="tab" data-view="creator-pieces">Manage your pieces</button></div>` : `<div class="follow-row">
         <button class="btn ${following ? "btn-ghost" : "btn-light"}" data-action="follow" data-id="${m.id}">${following ? "✓ Following" : "♥ Follow for pop-up alerts"}</button>
+        ${m.contact ? `<a class="btn btn-ghost" href="${esc(m.contact)}" target="_blank" rel="noopener">💬 ${contactLabel(m.contact)}</a>` : ""}
       </div>`}
     </div>
+    <nav class="jump-row" aria-label="Jump to section">
+      <button data-action="jump" data-target="sec-popups">📍 Pop-ups <b>${ups.length}</b></button>
+      <button data-action="jump" data-target="sec-pieces">👕 Pieces <b>${its.length}</b></button>
+      <button data-action="jump" data-target="sec-store">🏬 Store <b>${stores.length}</b></button>
+      ${posts.length ? `<button data-action="jump" data-target="sec-news">📣 News <b>${posts.length}</b></button>` : ""}
+    </nav>
     <div class="pad">
-      <div class="section-title"><h3>Next pop-ups</h3><span>${ups.length}</span></div>
-      ${ups.map((p) => popupCard(p)).join("") || `<p class="empty">No pop-ups scheduled right now.</p>`}
-      <div class="section-title" style="margin-top:0.8rem"><h3>Pieces</h3><span>${own ? "Tap to edit" : "Tap to reserve"}</span></div>
+      ${custom ? `<button class="custom-cta" data-action="go" data-view="request-form" data-maker="${m.id}"><span class="ci">✂️</span><span><strong>Request a custom piece</strong>Tell ${esc(m.name)} your size, color and idea. They'll send you a price.</span><span class="chev">›</span></button>` : ""}
+      <div class="section-title" id="sec-popups"><h3>Next pop-ups</h3><span>${ups.length}</span></div>
+      ${ups.map((p) => popupCard(p)).join("") || `<p class="empty">No pop-ups scheduled right now.${following ? "" : " Follow to get an alert when they post one."}</p>`}
+      <div class="section-title" style="margin-top:0.8rem" id="sec-pieces"><h3>Pieces</h3><span>${own ? "Tap to edit" : "Tap to see details"}</span></div>
       ${its.length ? `<div class="item-grid">${its.map((it) => itemCard(m, it, own)).join("")}</div>` : `<p class="empty">No pieces listed yet.</p>`}
+      <div class="section-title" style="margin-top:1rem" id="sec-store"><h3>${stores.length > 1 ? "Stores" : "Store"}</h3><span>${stores.length ? "Open to walk-ins" : ""}</span></div>
+      ${stores.length ? stores.map((st) => storeCard(st, own)).join("") : `<p class="empty">No physical store. ${ups.length ? "Find them at their pop-ups above." : "Follow to know when they pop up next."}</p>`}
+      ${posts.length ? `<div class="section-title" style="margin-top:1rem" id="sec-news"><h3>News from ${esc(m.name)}</h3><span>${posts.length}</span></div>${posts.slice(0, 5).map((po) => postCard(m, po, false)).join("")}` : ""}
+    </div>
+  </main>`;
+}
+
+function storeCard(st, own) {
+  const open = storeOpenNow(st);
+  return `<div class="store-card">
+    <div class="st-top"><strong>🏬 ${esc(st.name)}</strong>${st.status !== "approved" ? `<span class="badge badge-wait">In review</span>` : open ? `<span class="badge badge-live">● Open now</span>` : `<span class="badge badge-wait">Closed now</span>`}</div>
+    <div class="muted small">${esc(venueAddress(st))}${st.landmark ? " · " + esc(st.landmark) : ""}</div>
+    <div class="muted small">🕒 ${fmtDays(st.days)}, ${fmtTime(st.open)}–${fmtTime(st.close)}</div>
+    <a class="btn btn-outline btn-block" href="${directionsUrl(st)}" target="_blank" rel="noopener">🧭 Get directions</a>
+  </div>`;
+}
+function postCard(m, po, withMaker) {
+  return `<div class="post-card">${withMaker ? `<button class="post-maker" data-action="open-maker" data-id="${m.id}">${avatar(m)}<span><strong>${esc(m.name)}</strong><small>${timeAgo(po.at)}</small></span></button>` : ""}
+    <span class="badge badge-soft">${esc(po.kind)}</span>
+    <strong class="pt">${esc(po.title)}</strong><p>${esc(po.text)}</p>
+    ${po.popupId && popupById(po.popupId) ? `<button class="link-btn sm" data-action="open-popup" data-id="${po.popupId}">📍 ${esc(popupById(po.popupId).title)} ›</button>` : ""}
+    ${withMaker ? "" : `<small class="muted">${timeAgo(po.at)}</small>`}
+  </div>`;
+}
+
+function viewPiece() {
+  const m = maker(ui.params.maker), it = m && item(m.id, ui.params.item);
+  if (!it) return viewExplore();
+  const own = m.id === myMakerId();
+  const total = totalStock(it);
+  const u = me();
+  const watching = u && (data.stockWatch[it.id] || []).includes(u.id);
+  const ups = popupsForMaker(m.id).filter((p) => pickupDays(p).length);
+  const stores = storesOf(m);
+  const photos = it.photos && it.photos.length ? it.photos : null;
+  return `${topbar(esc(it.name), { back: true })}
+  <main class="screen no-pad">
+    <div class="gallery">${photos ? photos.map((ph) => `<img src="${ph}" alt="${esc(it.name)}" />`).join("") : `<div class="item-art big" style="${artBg(m.color)}">${garment(it.type, m.color)}</div>`}</div>
+    ${photos && photos.length > 1 ? `<p class="note-sm" style="margin:0.3rem 0 0">Swipe for ${photos.length} photos</p>` : ""}
+    <div class="pad">
+      <h1 class="piece-title">${esc(it.name)}</h1>
+      <div class="piece-price">${peso(it.price)} <span class="muted small">· ${esc(typeLabel(it.type))}</span></div>
+      <button class="maker-row" data-action="open-maker" data-id="${m.id}">${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)} · ${m.verified ? "✓ Verified" : "Pending"}</span></div><span class="chev">›</span></button>
+      ${it.desc ? `<p class="bio">${esc(it.desc)}</p>` : ""}
+      <div class="section-title"><h3>Sizes</h3><span>${total ? total + " available" : "Sold out"}</span></div>
+      <div class="size-row">${sizesOf(it).map((z) => { const n = stockLeft(it, z); return `<span class="size static ${n ? "" : "out"}">${esc(z)}<small>${n ? n + " left" : "sold out"}</small></span>`; }).join("")}</div>
+      <div class="piece-actions">
+        ${own ? `<button class="btn btn-primary btn-block" data-action="edit-piece" data-item="${it.id}">✎ Edit this piece</button>`
+          : total > 0 ? (ups.length ? `<button class="btn btn-primary btn-block" data-action="open-item" data-maker="${m.id}" data-item="${it.id}">Reserve for pickup</button>` : `<p class="owner-note">No upcoming pop-up to pick this up from yet.${stores.length ? " You can visit their store below." : ""}</p>`)
+          : `<button class="btn ${watching ? "btn-outline" : "btn-primary"} btn-block" data-action="watch-stock" data-item="${it.id}" data-maker="${m.id}">${watching ? "✓ We'll tell you when it's back · Undo" : "🔔 Notify me when it's back in stock"}</button>`}
+        ${!own && isPro(m) && m.customOrders ? `<button class="btn btn-outline btn-block" data-action="go" data-view="request-form" data-maker="${m.id}" data-item="${it.id}">✂️ Request a custom version</button>` : ""}
+      </div>
+      <div class="section-title" style="margin-top:1rem"><h3>Where to get it</h3></div>
+      ${ups.map((p) => popupCard(p)).join("")}
+      ${stores.map((st) => storeCard(st, false)).join("")}
+      ${!ups.length && !stores.length ? `<p class="empty">No pop-ups or store right now. Follow ${esc(m.name)} to hear when they post one.</p>` : ""}
     </div>
   </main>`;
 }
@@ -1276,7 +1496,7 @@ function sheetReserve() {
     <div class="sheet" role="dialog" aria-modal="true" aria-label="Reserve ${esc(it.name)}" data-stop>
       <div class="grab"></div>
       <div class="sheet-item">
-        <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}</div>
+        <div class="item-art" style="${artBg(m.color)}">${it.photos && it.photos[0] ? `<img src="${it.photos[0]}" alt="" />` : garment(it.type, m.color)}</div>
         <div><h3>${esc(it.name)}</h3><div class="price" style="color:var(--crimson);font-weight:700">${peso(it.price)}</div><small style="color:var(--muted)">by ${esc(m.name)}</small>
         ${it.desc ? `<small class="item-desc">${esc(it.desc)}</small>` : ""}</div>
       </div>
@@ -1312,6 +1532,7 @@ function viewReserved() {
       <div class="code">${r.code}</div>
       <p>Show this code at <strong>${esc(p ? p.title : "the pop-up")}</strong> on <strong>${fmtDay(r.pickupDate)}</strong>${p ? `, ${fmtTime(p.start)}–${fmtTime(p.end)} at ${esc(venue(p.venue).name)}` : ""}. Pay ${peso(it.price)} by GCash or cash when you pick it up.</p>
       <button class="btn btn-primary btn-block" data-action="tab" data-view="reservations">See my reservations</button>
+      ${p ? `<button class="btn btn-outline btn-block" style="margin-top:0.5rem" data-action="ics" data-id="${p.id}" data-day="${r.pickupDate}">📅 Add pickup to calendar</button>` : ""}
       <p class="note-sm">Tip: log out and log in as the creator (${esc(m.name)}) to see this reservation arrive on their dashboard.</p>
     </div>
   </main>`;
@@ -1337,7 +1558,7 @@ function resCard(r, forCreator, compact) {
     <div class="top"><div><strong>${esc(name)}</strong> · ${esc(r.size)}<div class="muted">${who}${it ? " · " + peso(it.price) : ""}</div></div>
       <span class="status ${st}">${RES_LABEL[st]}</span></div>
     <div class="muted" style="margin-top:0.35rem">📍 ${esc(p ? p.title : "Pop-up")} · pickup ${fmtDay(r.pickupDate)}${p ? " · " + fmtTime(p.start) + "–" + fmtTime(p.end) : ""}</div>
-    <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong></div>
+    <div class="muted">Code <strong style="color:var(--ink)">${r.code}</strong>${!forCreator && st === "reserved" && p ? ` · <a class="link-btn inline" href="${directionsUrl(venue(p.venue))}" target="_blank" rel="noopener">Directions</a>` : ""}</div>
     ${!forCreator && st === "overdue" ? `<p class="note-sm" style="margin:0.4rem 0 0">The pickup day has passed. The maker will mark it as picked up or not picked up.</p>` : ""}
     ${actions ? `<div class="res-actions">${actions}</div>` : ""}
   </div>`;
@@ -1349,12 +1570,24 @@ function viewReservations() {
   const mine = data.reservations.filter((r) => r.shopperId === u.id);
   const open = mine.filter((r) => activeRes(r)).sort((a, b) => a.pickupDate.localeCompare(b.pickupDate));
   const done = mine.filter((r) => !activeRes(r)).reverse();
+  const reqs = data.requests.filter((q) => q.shopperId === u.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return `${topbar("My reservations", { sub: "Pay and pick up at the pop-up" })}
   <main class="screen">
     <div class="section-title"><h3>Active</h3><span>${open.length}</span></div>
     ${open.length ? open.map((r) => resCard(r, false)).join("") : `<div class="empty"><span class="ei">🧺</span>No active reservations.<br/>Open a maker on the Explore tab and reserve a piece.</div>`}
+    ${reqs.length ? `<div class="section-title" style="margin-top:1rem"><h3>Custom orders</h3><span>${reqs.length}</span></div>${reqs.map(requestRow).join("")}` : ""}
     ${done.length ? `<div class="section-title" style="margin-top:1rem"><h3>History</h3><span>${done.length}</span></div>${done.map((r) => resCard(r, false)).join("")}` : ""}
   </main>`;
+}
+function requestRow(q) {
+  const m = maker(q.makerId), sh = account(q.shopperId);
+  if (!m) return "";
+  const forCreator = myMakerId() === q.makerId;
+  return `<button class="req-row" data-action="go" data-view="request" data-id="${q.id}">
+    <span class="ri">✂️</span>
+    <span class="body"><strong>${esc(typeLabel(q.type))}${q.basedOn && item(q.makerId, q.basedOn) ? " · like " + esc(item(q.makerId, q.basedOn).name) : ""}</strong>
+      <small>${forCreator ? "From " + esc(sh ? sh.name : "a shopper") : esc(m.name)} · needed by ${fmtDay(q.neededBy)}</small></span>
+    <span class="status req-${q.status}">${REQ_LABEL[q.status]}${q.status === "quoted" ? " · " + peso(q.quote.price) : ""}</span></button>`;
 }
 
 function viewFollowing() {
@@ -1363,15 +1596,54 @@ function viewFollowing() {
   const ms = Object.keys(followsOf(u)).map(maker).filter(Boolean);
   const alerts = ms.flatMap((m) => popupsForMaker(m.id).map((p) => ({ m, p })));
   alerts.sort((a, b) => sortKey(a.p).localeCompare(sortKey(b.p)));
-  return `${topbar("Following", { sub: "Pop-up alerts from makers you follow" })}
+  const news = ms.flatMap((m) => (m.posts || []).map((po) => ({ m, po }))).sort((a, b) => b.po.at.localeCompare(a.po.at)).slice(0, 8);
+  return `${topbar("Following", { sub: "Pop-ups and news from makers you follow" })}
   <main class="screen">
-    <div class="section-title"><h3>Upcoming</h3><span>${alerts.length}</span></div>
+    <div class="section-title"><h3>Upcoming pop-ups</h3><span>${alerts.length}</span></div>
     ${alerts.length ? alerts.map(({ m, p }) => `<button class="alert-card" data-action="open-popup" data-id="${p.id}">
       ${avatar(m)}<span><strong>${esc(m.name)}</strong> will be at <strong>${esc(p.title)}</strong>
       <small>${fmtRange(p.startDate, p.endDate)} · ${fmtTime(p.start)} · ${p.distance.toFixed(1)} km away</small></span></button>`).join("")
       : `<div class="empty"><span class="ei">🔔</span>Follow makers to get alerts when they post a pop-up.</div>`}
+    ${news.length ? `<div class="section-title" style="margin-top:1rem"><h3>News and drops</h3><span>${news.length}</span></div>${news.map(({ m, po }) => postCard(m, po, true)).join("")}` : ""}
     <div class="section-title" style="margin-top:1rem"><h3>Makers you follow</h3><span>${ms.length}</span></div>
     ${followedMakersList(u)}
+    ${ms.length ? "" : `<button class="btn btn-outline btn-block" data-action="tab" data-view="search">🔍 Find shops to follow</button>`}
+  </main>`;
+}
+
+function viewSearch() {
+  const u = me();
+  const q = ui.q || "";
+  const tabSel = ui.searchTab || "shops";
+  const follows = u && u.role === "shopper" ? followsOf(u) : {};
+  const styles = prefStyles();
+  const shopsAll = data.makers.filter((m) => m.verified && matches(q, m.name, m.style, m.area, m.bio, ...itemsOf(m.id).map((i) => i.name)));
+  const followed = shopsAll.filter((m) => follows[m.id]);
+  const suggested = shopsAll.filter((m) => !follows[m.id] && styles.includes(m.style));
+  const others = shopsAll.filter((m) => !follows[m.id] && !styles.includes(m.style)).sort((a, b) => followersOf(b.id).length - followersOf(a.id).length);
+  const pops = visiblePopups().filter((p) => { const v = venue(p.venue); return matches(q, p.title, p.desc, v.name, v.barangay, v.street, ...p.makers.map((id) => maker(id).name), ...p.makers.map((id) => maker(id).style)); })
+    .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  const pieces = data.makers.filter((m) => m.verified).flatMap((m) => itemsOf(m.id).map((it) => ({ m, it })))
+    .filter(({ m, it }) => matches(q, it.name, it.desc, typeLabel(it.type), m.name, m.style));
+  const shopRow = (m) => `<button class="maker-row" data-action="open-maker" data-id="${m.id}">${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong>
+    <span>${esc(m.style)} · ${esc(m.area)} · ${followersOf(m.id).length} followers</span></div>${follows[m.id] ? `<span class="badge badge-verified">Following</span>` : ""}<span class="chev">›</span></button>`;
+  const counts = { shops: shopsAll.length, popups: pops.length, pieces: pieces.length };
+  let body = "";
+  if (tabSel === "shops") {
+    body = (followed.length ? `<div class="section-title"><h3>Shops you follow</h3><span>${followed.length}</span></div>${followed.map(shopRow).join("")}` : "")
+      + (suggested.length ? `<div class="section-title" style="margin-top:0.8rem"><h3>Suggested for you</h3><span>${esc(styles.join(", "))}</span></div>${suggested.map(shopRow).join("")}` : "")
+      + (others.length ? `<div class="section-title" style="margin-top:0.8rem"><h3>${followed.length || suggested.length ? "More shops" : "Shops"}</h3><span>${others.length}</span></div>${others.map(shopRow).join("")}` : "")
+      + (!shopsAll.length ? `<div class="empty"><span class="ei">🔍</span>No shops match "${esc(q)}".</div>` : "");
+  } else if (tabSel === "popups") {
+    body = pops.length ? pops.map((p) => popupCard(p)).join("") : `<div class="empty"><span class="ei">🔍</span>No upcoming pop-ups match "${esc(q)}".</div>`;
+  } else {
+    body = pieces.length ? `<div class="item-grid">${pieces.slice(0, 40).map(({ m, it }) => itemCard(m, it, false)).join("")}</div>` : `<div class="empty"><span class="ei">🔍</span>No pieces match "${esc(q)}".</div>`;
+  }
+  return `${topbar("Search", { sub: "Shops, pop-ups and pieces in Zamboanga" })}
+  <main class="screen">
+    <div class="search-box"><span aria-hidden="true">🔍</span><input id="searchQ" type="search" placeholder="Try crochet, KCC, tote, Tetuan…" value="${esc(q)}" autocomplete="off" aria-label="Search" />${q ? `<button class="clear" data-action="clear-search" aria-label="Clear search">✕</button>` : ""}</div>
+    <div class="seg" role="tablist">${[["shops", "Shops"], ["popups", "Pop-ups"], ["pieces", "Pieces"]].map(([k, l]) => `<button role="tab" class="${tabSel === k ? "on" : ""}" data-action="search-tab" data-tab="${k}">${l} <b>${counts[k]}</b></button>`).join("")}</div>
+    ${body}
   </main>`;
 }
 
@@ -1406,6 +1678,12 @@ function viewCreatorHome() {
       <span>The team checks that it's a public place before pop-ups there go on the map. Your pop-ups at this place stay hidden until then.</span>
       <button class="btn btn-light" data-action="approve-venue" data-id="${v.id}">Simulate venue approval (demo)</button>
     </div>`).join("")}
+    ${storesOf(m, true).filter((st) => st.status === "pending").map((st) => `<div class="verify-card soft">
+      <strong>🏬 Store in review: ${esc(st.name)}</strong>
+      <span>The team checks that it's a shop open to the public before it shows on your page with directions.</span>
+      <button class="btn btn-light" data-action="approve-store" data-id="${st.id}">Simulate store approval (demo)</button>
+    </div>`).join("")}
+    ${(() => { const n = data.requests.filter((q) => q.makerId === m.id && q.status === "new").length; return n ? `<button class="custom-cta" data-action="go" data-view="requests"><span class="ci">✂️</span><span><strong>${n} custom ${n === 1 ? "request" : "requests"} waiting for your quote</strong>Reply with a price and ready date.</span><span class="chev">›</span></button>` : ""; })()}
     <div class="creator-head">${avatar(m)}<div><strong>${esc(m.name)} ${isPro(m) ? `<span class="badge badge-pro">PRO</span>` : ""}</strong><span>${m.verified ? "✓ Verified local maker" : "Verification pending"} · ${esc(m.area)}</span></div></div>
     ${profileStats([[ups.length, "Upcoming", `data-action="tab" data-view="creator-popups"`], [upcoming.length + overdue.length, "To pick up"], [fs.length, "Followers ›", `data-action="open-followers" data-id="${m.id}"`]])}
     <div class="three-btn">
@@ -1564,15 +1842,18 @@ function viewCreatorPieces() {
   const m = creatorGuard();
   if (!m) return viewLogin();
   const its = itemsOf(m.id);
+  const cap = LIMITS.pieces(m);
+  const full = its.length >= cap;
   return `${topbar("Your pieces", { sub: "Stock is tracked per size on every plan" })}
   <main class="screen">
-    <button class="btn btn-primary btn-block" data-action="go" data-view="piece-form">＋ Add a piece</button>
+    <button class="btn btn-primary btn-block" data-action="${full ? "need-pro-pieces" : "go"}" data-view="piece-form">＋ Add a piece</button>
+    ${isPro(m) ? "" : `<div class="cap-bar"><span>${its.length} of ${cap} pieces on Basic</span><div><i style="width:${Math.min(100, (its.length / cap) * 100)}%"></i></div>${full ? `<small>Your catalog is full. Remove a piece or go Pro for unlimited pieces.</small>` : ""}</div>`}
     <div class="section-title" style="margin-top:1.2rem"><h3>Catalog</h3><span>${its.length}</span></div>
     ${its.length ? its.map((it) => `<div class="piece-row">
-      <div class="item-art" style="${artBg(m.color)}">${it.photo ? `<img src="${it.photo}" alt="" />` : garment(it.type, m.color)}</div>
+      <div class="item-art" style="${artBg(m.color)}">${it.photos && it.photos[0] ? `<img src="${it.photos[0]}" alt="" />` : garment(it.type, m.color)}</div>
       <div class="body">
         <strong>${esc(it.name)} ${isPro(m) && m.featured === it.id ? `<span class="badge badge-pro">★ Featured</span>` : ""}</strong>
-        <div class="muted small">${peso(it.price)} · ${reservedCount(it)} reserved</div>
+        <div class="muted small">${peso(it.price)} · ${reservedCount(it)} reserved${(data.stockWatch[it.id] || []).length ? ` · ${(data.stockWatch[it.id] || []).length} waiting for restock` : ""}</div>
         <div class="size-stock">${sizesOf(it).map((z) => `<span class="ss">${esc(z)}
           <button data-action="stock" data-item="${it.id}" data-size="${esc(z)}" data-d="-1" aria-label="One less ${esc(z)}" ${stockLeft(it, z) ? "" : "disabled"}>−</button>
           <b>${stockLeft(it, z)}</b>
@@ -1580,7 +1861,7 @@ function viewCreatorPieces() {
       </div>
       <button class="icon-btn" data-action="edit-piece" data-item="${it.id}" aria-label="Edit ${esc(it.name)}">✎</button>
     </div>`).join("") : `<p class="empty">Add your first piece so shoppers can reserve it.</p>`}
-    <p class="note-sm">The numbers are what's still available. Reserved pieces are already taken out, and go back in if a reservation is cancelled or the shopper doesn't come.</p>
+    <p class="note-sm">The numbers are what's still available. Reserved pieces are already taken out, and go back in if a reservation is cancelled or the shopper doesn't come. Shoppers waiting for a sold-out piece get an alert when you add stock.</p>
   </main>`;
 }
 
@@ -1596,7 +1877,7 @@ function viewPieceForm() {
   <main class="screen">
     ${errorBox()}
     <form id="pieceForm" novalidate>
-      ${photoPicker(it && it.photo, "Piece photo")}
+      ${piecePhotos(m, it)}
       <div class="form-group"><span class="group-title">The piece</span>
         <div class="field"><label for="pcName">Name</label><input id="pcName" name="name" maxlength="40" placeholder="e.g. Crochet tube top" value="${val("name", it && it.name)}" required /></div>
         <div class="field"><label for="pcType">Type</label><select id="pcType" name="type">${ITEM_TYPES.map(([v, l]) => `<option value="${v}" ${(f.type || (it && it.type)) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -1643,36 +1924,26 @@ function viewCreatorPro() {
   if (!m) return viewLogin();
   const pro = isPro(m);
   const st = proStats(m);
-  const row = (label, basic, pr) => `<tr><td>${label}</td><td>${basic === true ? "✓" : basic || "—"}</td><td>${pr === true ? "✓" : pr}</td></tr>`;
-  return `${topbar("StyleSync Pro", { sub: "Extra tools. Never paid ranking." })}
+  const newReq = data.requests.filter((q) => q.makerId === m.id && q.status === "new").length;
+  const row = (label, basic, pr) => `<tr><td>${label}</td><td>${basic === true ? "✓" : basic === false ? "—" : basic}</td><td>${pr === true ? "✓" : pr}</td></tr>`;
+  const tool = (icon, title, text, view, badge) => `<button class="tool-row" data-action="${pro ? "go" : "need-pro"}" data-view="${view}"><span class="ii">${icon}</span><span><strong>${title}${badge ? ` <span class="count-pill">${badge}</span>` : ""}</strong><small>${text}</small></span><span class="chev">${pro ? "›" : "🔒"}</span></button>`;
+  return `${topbar("StyleSync Pro", { sub: "More ways to sell. Never paid ranking." })}
   <main class="screen">
     <div class="pro-card">
       <span class="badge badge-pro" style="background:rgba(255,255,255,0.18)">FOR CREATORS</span>
-      <h3>Know what sells, and sell out faster.</h3>
+      <h3>Take custom orders, grow your catalog, reach every follower.</h3>
       <div class="pp">₱149<span>/month</span></div>
-      <p class="pro-sub">Basic stays free with everything you need to sell. Pro adds insights and time-savers.</p>
+      <p class="pro-sub">Basic stays free with everything you need to sell at pop-ups. Pro is for creators who are growing.</p>
       <button class="btn ${pro ? "btn-ghost" : "btn-light"} btn-block" data-action="toggle-pro">${pro ? "✓ Pro active (demo) · Turn off" : "Try Pro (demo, no payment)"}</button>
     </div>
-    <table class="plan-table">
-      <thead><tr><th></th><th>Basic<br/><small>Free</small></th><th>Pro<br/><small>₱149/mo</small></th></tr></thead>
-      <tbody>
-        ${row("Verified shop profile", true, true)}
-        ${row("Post and join pop-ups (no limit)", true, true)}
-        ${row("Add new public places", true, true)}
-        ${row("Pieces with stock per size", true, true)}
-        ${row("Edit stock any time", true, true)}
-        ${row("Reservations and pickup codes", true, true)}
-        ${row("See your followers", true, true)}
-        ${row("Shop insights and earnings", false, true)}
-        ${row("Pop-up day pick list + CSV export", false, true)}
-        ${row("Restock alerts to followers", false, true)}
-        ${row("Feature a piece on your shop page", false, true)}
-        ${row("Follower style and area insights", false, true)}
-        ${row("Place on the shopper map", "Same", "Same")}
-      </tbody>
-    </table>
 
-    <div class="section-title" style="margin-top:1.2rem"><h3>Shop insights</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
+    <div class="section-title" style="margin-top:1.2rem"><h3>Pro tools</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
+    ${tool("✂️", "Made-to-order requests", "Shoppers send their size, color and idea. You reply with a price and ready date.", "requests", newReq)}
+    ${tool("📣", "Announcements and drops", "Post a new collection or news. Every follower gets a notification.", "post-form")}
+    ${tool("📋", "Pop-up day pick list", "Every reservation by pop-up and day. Print it or export as CSV.", "picklist")}
+    <button class="tool-row" data-action="go" data-view="stores"><span class="ii">🏬</span><span><strong>Store locations</strong><small>Basic: 1 store. Pro: up to 5 branches, each with hours and directions.</small></span><span class="chev">›</span></button>
+
+    <div class="section-title" style="margin-top:1rem"><h3>Shop insights</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
     <div class="${pro ? "" : "locked blur"}">
       <div class="insight-grid">
         <div><b>${st.views}</b><span>Shop page views</span></div>
@@ -1685,13 +1956,27 @@ function viewCreatorPro() {
         <div class="info-row"><span class="ii">📍</span><div><strong>Where your followers are</strong><small>${st.areas.length ? st.areas.map(([a, n]) => `${esc(a)} (${n})`).join(" · ") : "No followers yet"}</small></div></div>
       </div>
     </div>
-    ${pro ? "" : `<p class="note-sm">Turn on Pro to see your real numbers. Shown blurred on Basic.</p>`}
 
-    <div class="section-title" style="margin-top:1rem"><h3>Time-savers</h3>${pro ? "" : `<span class="badge badge-pro">PRO</span>`}</div>
-    <button class="tool-row" data-action="${pro ? "go" : "need-pro"}" data-view="picklist"><span class="ii">📋</span><span><strong>Pop-up day pick list</strong><small>Every reservation by pop-up and day, ready to print or export as CSV.</small></span><span class="chev">›</span></button>
-    <button class="tool-row" data-action="${pro ? "tab" : "need-pro"}" data-view="creator-pieces"><span class="ii">🔔</span><span><strong>Restock alerts</strong><small>Open a piece and tell your followers it's back.</small></span><span class="chev">›</span></button>
-    <button class="tool-row" data-action="${pro ? "tab" : "need-pro"}" data-view="creator-pieces"><span class="ii">★</span><span><strong>Featured piece</strong><small>Pin one piece to the top of your own shop page. It doesn't change your place on the map.</small></span><span class="chev">›</span></button>
-    <p class="note-sm">Pro never changes where you appear on the shopper map: pop-ups are always ranked by distance and date.</p>
+    <div class="section-title" style="margin-top:1.2rem"><h3>Compare plans</h3></div>
+    <table class="plan-table">
+      <thead><tr><th></th><th>Basic<br/><small>Free</small></th><th>Pro<br/><small>₱149/mo</small></th></tr></thead>
+      <tbody>
+        ${row("Verified shop profile and contact link", true, true)}
+        ${row("Post and join pop-ups", "No limit", "No limit")}
+        ${row("Pieces in your catalog", "15", "Unlimited")}
+        ${row("Photos per piece", "1", "Up to 5")}
+        ${row("Store locations with directions", "1", "Up to 5")}
+        ${row("Stock per size, reservations, pickup codes", true, true)}
+        ${row("Back-in-stock alerts for shoppers", true, true)}
+        ${row("Made-to-order requests", false, true)}
+        ${row("Announcements and drops to followers", false, true)}
+        ${row("Pick list with CSV export", false, true)}
+        ${row("Shop insights and earnings", false, true)}
+        ${row("Featured piece and follower insights", false, true)}
+        ${row("Place on the shopper map", "Same", "Same")}
+      </tbody>
+    </table>
+    <p class="note-sm">If you go back to Basic, nothing is deleted. You just can't add more than the Basic limits until you're under them.</p>
   </main>`;
 }
 
@@ -1732,6 +2017,191 @@ function exportCSV() {
   a.download = `${m.name.replace(/[^\w]+/g, "-")}-pick-list-${todayISO()}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ----- Piece photos (Basic 1, Pro up to 5) -----
+function piecePhotos(m, it) {
+  const photos = ui.form.photos || (it && it.photos) || [];
+  const cap = LIMITS.photos(m);
+  return `<div class="form-group"><span class="group-title">Photos</span>
+    <div class="photo-strip">
+      ${photos.map((ph, i) => `<div class="ph"><img src="${ph}" alt="" /><button type="button" data-action="remove-piece-photo" data-i="${i}" aria-label="Remove photo ${i + 1}">✕</button>${i === 0 ? `<span>Cover</span>` : ""}</div>`).join("")}
+      ${photos.length < cap ? `<label class="ph add">＋<small>Add photo</small><input type="file" accept="image/png, image/jpeg, image/webp" data-action="piece-photo" hidden /></label>` : ""}
+    </div>
+    <small class="hint">${photos.length} of ${cap} ${cap === 1 ? "photo" : "photos"}. ${isPro(m) ? "The first photo is the cover." : "Pro lets you add up to 5 photos per piece."}</small>
+  </div>`;
+}
+
+// ----- Store locations -----
+function viewStores() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const list = storesOf(m, true);
+  const cap = LIMITS.stores(m);
+  return `${topbar("Store locations", { back: true, sub: isPro(m) ? `Up to ${cap} branches on Pro` : "1 store on Basic, up to 5 on Pro" })}
+  <main class="screen">
+    <p class="note-sm" style="margin-top:0;text-align:left">Add a store only if it's open to the public. Home-based makers can skip this and sell at pop-ups. Shoppers see the address, hours and directions.</p>
+    ${list.map((st) => `<div class="store-card">
+      <div class="st-top"><strong>🏬 ${esc(st.name)}</strong>${st.status !== "approved" ? `<span class="badge badge-wait">In review</span>` : `<span class="badge badge-verified">Live</span>`}</div>
+      <div class="muted small">${esc(venueAddress(st))}${st.landmark ? " · " + esc(st.landmark) : ""}</div>
+      <div class="muted small">🕒 ${fmtDays(st.days)}, ${fmtTime(st.open)}–${fmtTime(st.close)}</div>
+      <div class="two-btn"><button class="btn btn-outline" data-action="go" data-view="store-form" data-id="${st.id}">✎ Edit</button><button class="btn btn-outline danger-text" data-action="delete-store" data-id="${st.id}">Remove</button></div>
+    </div>`).join("") || `<p class="empty">No store yet.</p>`}
+    ${list.length < cap ? `<button class="btn btn-primary btn-block" data-action="go" data-view="store-form">＋ Add ${list.length ? "a branch" : "your store"}</button>`
+      : `<button class="btn btn-outline btn-block" data-action="need-pro-stores">＋ Add another branch ${isPro(m) ? "(limit reached)" : "(Pro)"}</button>`}
+  </main>`;
+}
+
+function viewStoreForm() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  const st = ui.params.id ? (m.stores || []).find((x) => x.id === ui.params.id) : null;
+  const f = ui.form;
+  const val = (k, d) => esc(f[k] != null ? f[k] : d != null ? d : "");
+  const days = f.days || (st ? st.days : [1, 2, 3, 4, 5, 6]);
+  const lat = f.lat != null ? f.lat : st ? st.lat : "", lng = f.lng != null ? f.lng : st ? st.lng : "";
+  return `${topbar(st ? "Edit store" : "Add a store", { back: true, sub: "Checked by the StyleSync team" })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="storeForm" novalidate>
+      <div class="form-group"><span class="group-title">Store</span>
+        <div class="field"><label for="soName">Store name</label><input id="soName" name="name" maxlength="50" placeholder="e.g. ${esc(m.name)} Main Store" value="${val("name", st && st.name)}" required /></div>
+      </div>
+      <div class="form-group"><span class="group-title">Address</span>
+        <div class="field"><label for="soStreet">Street and building</label><input id="soStreet" name="street" maxlength="80" value="${val("street", st && st.street)}" required /></div>
+        <div class="field"><label for="soBrgy">Barangay</label><select id="soBrgy" name="barangay">${AREAS.map((a) => `<option ${(f.barangay || (st && st.barangay) || m.area) === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+        <div class="field"><label>City</label><input value="Zamboanga City" disabled /></div>
+        <div class="field"><label for="soLand">Landmark <span class="opt">(optional)</span></label><input id="soLand" name="landmark" maxlength="60" value="${val("landmark", st && st.landmark)}" /></div>
+      </div>
+      <div class="form-group"><span class="group-title">Pin it on the map</span>
+        <div class="map-wrap pick">${pickMapSVG(lat, lng)}</div>
+        <input type="hidden" name="lat" value="${esc(lat)}" /><input type="hidden" name="lng" value="${esc(lng)}" />
+        <small class="hint">${lat ? "📍 Pin placed. Tap again to move it." : "Tap the map where your store is."}</small>
+      </div>
+      <div class="form-group"><span class="group-title">Opening hours</span>
+        <span class="lbl">Open on</span>
+        <div class="size-row">${DAY_ORDER.map((d) => `<button type="button" class="size ${days.includes(d) ? "on" : ""}" data-action="store-day" data-day="${d}">${WEEK[d]}</button>`).join("")}</div>
+        <span class="lbl" style="margin-top:0.6rem">Opens</span>${timeParts("so", f.so_h ? null : st ? st.open : "09:00", "Opening time")}
+        <span class="lbl">Closes</span>${timeParts("sc", f.sc_h ? null : st ? st.close : "18:00", "Closing time")}
+      </div>
+      <label class="check-row"><input type="checkbox" name="public" ${f.public || (st && f.public == null) ? "checked" : ""}/> <span>This store is open to the public. It is not my home address.</span></label>
+      <button class="btn btn-primary btn-block" type="submit">${st ? "Save store" : "Add store"}</button>
+    </form>
+  </main>`;
+}
+
+// ----- Made-to-order requests (Pro creators) -----
+function viewRequestForm() {
+  const m = maker(ui.params.maker);
+  if (!m || !isPro(m) || !m.customOrders) return viewExplore();
+  if (role() !== "shopper") return viewLogin();
+  const base = ui.params.item ? item(m.id, ui.params.item) : null;
+  const f = ui.form;
+  const val = (k, d) => esc(f[k] != null ? f[k] : d != null ? d : "");
+  const y = new Date().getFullYear();
+  const stores = storesOf(m);
+  return `${topbar("Custom request", { back: true, sub: esc(m.name) })}
+  <main class="screen">
+    <div class="owner-note">✂️ ${esc(m.name)} will reply with a price and ready date. Nothing is charged; you pay at pickup if you accept.</div>
+    ${errorBox()}
+    <form id="requestForm" novalidate>
+      <div class="form-group"><span class="group-title">What you'd like</span>
+        ${base ? `<div class="based-on">${garment(base.type, m.color)}<span>Based on <strong>${esc(base.name)}</strong> (${peso(base.price)})</span></div>` : ""}
+        <div class="field"><label for="rqType">Type of piece</label><select id="rqType" name="type">${ITEM_TYPES.map(([v, l]) => `<option value="${v}" ${(f.type || (base && base.type)) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        <div class="field"><label for="rqSize">Size</label><select id="rqSize" name="size">${[...SIZES, "Custom measurements"].map((z) => `<option ${f.size === z ? "selected" : ""}>${z}</option>`).join("")}</select></div>
+        <div class="field"><label for="rqColor">Colors and materials</label><input id="rqColor" name="color" maxlength="80" placeholder="e.g. Cream yarn with brown trim" value="${val("color")}" required /></div>
+        <div class="field"><label for="rqNotes">Describe your idea</label><textarea id="rqNotes" name="notes" rows="3" maxlength="300" placeholder="Length, fit, measurements, details, what it's for…" required>${val("notes")}</textarea></div>
+        <div class="field"><label for="rqBudget">Your budget in ₱ <span class="opt">(optional)</span></label><input id="rqBudget" name="budget" type="number" inputmode="numeric" min="50" max="50000" step="10" value="${val("budget")}" /></div>
+      </div>
+      <div class="form-group"><span class="group-title">When and where</span>
+        <span class="lbl">Needed by</span>
+        ${dateParts("nb", addDays(todayISO(), 14), { minYear: y, maxYear: y + 1, label: "Needed by" })}
+        <div class="field"><label for="rqPick">Pickup</label><select id="rqPick" name="pickup">
+          <option value="popup" ${f.pickup === "popup" ? "selected" : ""}>At one of their pop-ups</option>
+          ${stores.length ? `<option value="store" ${f.pickup === "store" ? "selected" : ""}>At their store (${esc(stores[0].name)})</option>` : ""}
+        </select></div>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Send request</button>
+    </form>
+  </main>`;
+}
+
+function viewRequests() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  if (!isPro(m)) return viewCreatorPro();
+  const reqs = data.requests.filter((q) => q.makerId === m.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const group = (title, sts) => { const l = reqs.filter((q) => sts.includes(q.status)); return l.length ? `<div class="section-title" style="margin-top:0.9rem"><h3>${title}</h3><span>${l.length}</span></div>${l.map(requestRow).join("")}` : ""; };
+  return `${topbar("Custom orders", { back: true, sub: "Made-to-order requests" })}
+  <main class="screen">
+    <label class="switch-row"><span><strong>Accept custom requests</strong><small>Shows a "Request a custom piece" button on your shop page.</small></span>
+      <input type="checkbox" data-action="toggle-custom" ${m.customOrders ? "checked" : ""} /></label>
+    ${reqs.length ? group("New: send a quote", ["new"]) + group("Waiting for shopper", ["quoted"]) + group("Accepted: make it", ["accepted"]) + group("Closed", ["done", "declined", "rejected", "cancelled"])
+      : `<div class="empty"><span class="ei">✂️</span>No custom requests yet.</div>`}
+  </main>`;
+}
+
+function viewRequest() {
+  const q = data.requests.find((x) => x.id === ui.params.id);
+  if (!q) return role() === "creator" ? viewRequests() : viewReservations();
+  const m = maker(q.makerId), sh = account(q.shopperId);
+  const forCreator = myMakerId() === q.makerId;
+  const base = q.basedOn && item(q.makerId, q.basedOn);
+  const f = ui.form;
+  const y = new Date().getFullYear();
+  let actions = "";
+  if (forCreator && q.status === "new") {
+    actions = `${errorBox()}<form id="quoteForm" novalidate><div class="form-group"><span class="group-title">Send a quote</span>
+      <div class="field"><label for="qtPrice">Price (₱)</label><input id="qtPrice" name="price" type="number" inputmode="numeric" min="50" max="50000" step="10" value="${esc(f.price || q.budget || "")}" required /></div>
+      <span class="lbl">Ready on</span>${dateParts("rd", addDays(todayISO(), 7), { minYear: y, maxYear: y + 1, label: "Ready date" })}
+      <div class="field"><label for="qtNote">Note to the shopper <span class="opt">(optional)</span></label><input id="qtNote" name="note" maxlength="140" value="${esc(f.note || "")}" /></div>
+      <button class="btn btn-primary btn-block" type="submit">Send quote</button></div></form>
+      <button class="btn btn-outline btn-block danger-text" data-action="decline-request" data-id="${q.id}">Decline this request</button>`;
+  } else if (forCreator && q.status === "accepted") {
+    actions = `<button class="btn btn-primary btn-block" data-action="complete-request" data-id="${q.id}">Picked up and paid</button>`;
+  } else if (!forCreator && q.status === "quoted") {
+    actions = `<div class="two-btn"><button class="btn btn-primary" data-action="accept-quote" data-id="${q.id}">Accept ${peso(q.quote.price)}</button><button class="btn btn-outline" data-action="reject-quote" data-id="${q.id}">Decline</button></div>`;
+  } else if (!forCreator && q.status === "new") {
+    actions = `<button class="btn btn-outline btn-block" data-action="cancel-request" data-id="${q.id}">Cancel request</button>`;
+  }
+  return `${topbar("Custom request", { back: true, sub: forCreator ? "From " + esc(sh ? sh.name : "a shopper") : esc(m.name) })}
+  <main class="screen">
+    <div class="req-status"><span class="status req-${q.status}">${REQ_LABEL[q.status]}</span><small>Sent ${fmtDay(q.createdAt)}</small></div>
+    ${forCreator && sh ? `<button class="maker-row" data-action="open-user" data-id="${sh.id}">${personAvatar(sh)}<div class="body"><strong>${esc(sh.name)}</strong><span>${esc(sh.area)} · tap to see profile</span></div><span class="chev">›</span></button>`
+      : `<button class="maker-row" data-action="open-maker" data-id="${m.id}">${avatar(m)}<div class="body"><strong>${esc(m.name)}</strong><span>${esc(m.style)}</span></div><span class="chev">›</span></button>`}
+    <div class="info-grid">
+      <div class="info-row"><span class="ii">👕</span><div><strong>${esc(typeLabel(q.type))} · ${esc(q.size)}</strong><small>${base ? "Based on " + esc(base.name) : "New design"}</small></div></div>
+      <div class="info-row"><span class="ii">🎨</span><div><strong>${esc(q.color)}</strong><small>${esc(q.notes)}</small></div></div>
+      <div class="info-row"><span class="ii">📅</span><div><strong>Needed by ${fmtDay(q.neededBy)}</strong><small>Pickup ${q.pickup === "store" ? "at the store" : "at a pop-up"}${q.budget ? " · budget " + peso(q.budget) : ""}</small></div></div>
+      ${q.quote ? `<div class="info-row quote"><span class="ii">💬</span><div><strong>Quote: ${peso(q.quote.price)}, ready ${fmtDay(q.quote.readyDate)}</strong><small>${esc(q.quote.note || "")}</small></div></div>` : ""}
+      ${q.reason ? `<div class="info-row"><span class="ii">ℹ️</span><div><strong>Reason</strong><small>${esc(q.reason)}</small></div></div>` : ""}
+    </div>
+    <div style="margin-top:0.9rem">${actions}</div>
+    <p class="note-sm">No payment happens in the app. The shopper pays the maker at pickup, by GCash or cash.</p>
+  </main>`;
+}
+
+// ----- Announcements and drops (Pro) -----
+function viewPostForm() {
+  const m = creatorGuard();
+  if (!m) return viewLogin();
+  if (!isPro(m)) return viewCreatorPro();
+  const f = ui.form;
+  const ups = popupsForMaker(m.id).filter(isUpcoming);
+  const fs = followersOf(m.id).length;
+  return `${topbar("New announcement", { back: true, sub: `Goes to your ${fs} ${fs === 1 ? "follower" : "followers"}` })}
+  <main class="screen">
+    ${errorBox()}
+    <form id="postForm" novalidate>
+      <div class="field"><label for="poKind">Type</label><select id="poKind" name="kind">${["New drop", "Restock", "News", "Sale"].map((k) => `<option ${f.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></div>
+      <div class="field"><label for="poTitle">Headline</label><input id="poTitle" name="title" maxlength="60" placeholder="e.g. Summer crochet tops are here" value="${esc(f.title || "")}" required /></div>
+      <div class="field"><label for="poText">Message</label><textarea id="poText" name="text" rows="3" maxlength="240" data-count="poCount" required>${esc(f.text || "")}</textarea><small class="hint right"><span id="poCount">${(f.text || "").length}</span>/240</small></div>
+      <div class="field"><label for="poPop">Link a pop-up <span class="opt">(optional)</span></label><select id="poPop" name="popup"><option value="">None</option>${ups.map((p) => `<option value="${p.id}" ${f.popup === p.id ? "selected" : ""}>${esc(p.title)} · ${fmtRange(p.startDate, p.endDate)}</option>`).join("")}</select></div>
+      <button class="btn btn-primary btn-block" type="submit">Post to followers</button>
+    </form>
+    ${(m.posts || []).length ? `<div class="section-title" style="margin-top:1.2rem"><h3>Your posts</h3><span>${m.posts.length}</span></div>${m.posts.slice().sort((a, b) => b.at.localeCompare(a.at)).map((po) => postCard(m, po, false) + `<button class="link-btn sm danger" data-action="delete-post" data-id="${po.id}">Delete post</button>`).join("")}` : ""}
+    <p class="note-sm">Up to 3 announcements a day, so followers aren't spammed.</p>
+  </main>`;
 }
 function captureForm() {
   const form = $app.querySelector("form");
@@ -1823,7 +2293,9 @@ function render(scrollTop) {
     followers: viewFollowers, user: viewUser,
     "creator-home": viewCreatorHome, "creator-popups": viewCreatorPopups, "popup-form": viewPopupForm, "venue-form": viewVenueForm,
     "creator-join": viewCreatorJoin, "popup-cancel": viewPopupCancel, "creator-pieces": viewCreatorPieces, "piece-form": viewPieceForm,
-    "creator-pro": viewCreatorPro, picklist: viewPicklist
+    "creator-pro": viewCreatorPro, picklist: viewPicklist,
+    search: viewSearch, piece: viewPiece, stores: viewStores, "store-form": viewStoreForm,
+    "request-form": viewRequestForm, requests: viewRequests, request: viewRequest, "post-form": viewPostForm
   };
   // Re-rendering the same screen keeps whatever is typed in its form
   if ($app.dataset.view === ui.view && $app.querySelector("form")) captureForm();
@@ -2038,7 +2510,9 @@ $app.addEventListener("click", (e) => {
     toast(maker(mid).verified ? `You joined ${p.title}` : `Joined. It shows on the map once you're verified.`);
   } else if (a === "edit-piece") { ui.form = {}; go("piece-form", { item: ds.item }); }
   else if (a === "stock") {
+    const it = item(mid, ds.item), before = totalStock(it);
     changeStock(mid, ds.item, ds.size, Number(ds.d));
+    afterStockChange(mid, it, before);
     persist(); render();
   } else if (a === "feature-piece") {
     const m = maker(mid);
@@ -2138,7 +2612,9 @@ $app.addEventListener("submit", (e) => {
       const m = maker(u.makerId);
       if (str("shop").length < 2) return fail("Please enter your shop name.", "shop");
       if (data.makers.some((x) => x.id !== m.id && x.name.toLowerCase() === str("shop").toLowerCase())) return fail("A shop with this name already exists.", "shop");
-      Object.assign(m, { name: str("shop"), style: str("style"), area: str("area"), bio: str("bio") });
+      const ct = cleanContact(str("contact"));
+      if (ct.error) return fail(ct.error, "contact");
+      Object.assign(m, { name: str("shop"), style: str("style"), area: str("area"), bio: str("bio"), contact: ct.value });
       if (photo != null) m.photo = photo || null;
     } else {
       Object.assign(u, { area: str("area"), bio: str("bio"), styles: ui.form.styles || u.styles || [] });
@@ -2303,6 +2779,8 @@ $app.addEventListener("submit", (e) => {
   if (id === "pieceForm") {
     const mid = myMakerId();
     const it = ui.params.item ? item(mid, ui.params.item) : null;
+    const m = maker(mid);
+    if (!it && itemsOf(mid).length >= LIMITS.pieces(m)) return fail("Basic holds 15 pieces. Remove one, or turn on Pro for unlimited pieces.", null);
     const name = str("name"), price = Number(f.get("price"));
     const sizes = ui.form.sizes || (it ? sizesOf(it) : []);
     if (name.length < 3) return fail("Please give the piece a name (at least 3 characters).", "name");
@@ -2318,10 +2796,12 @@ $app.addEventListener("submit", (e) => {
     if (it) {
       const dropped = sizesOf(it).filter((z) => !sizes.includes(z) && reservedCount(it, z));
       if (dropped.length) return fail(`Size ${dropped.join(", ")} has active reservations, so it can't be removed yet.`, null);
+      const before = totalStock(it);
       Object.assign(it, { name, price, type: str("type"), desc: str("desc"), stock });
-      if (ui.form.photo != null) it.photo = ui.form.photo || null;
+      if (ui.form.photos) it.photos = ui.form.photos.slice(0, LIMITS.photos(m) > it.photos.length ? LIMITS.photos(m) : it.photos.length);
+      afterStockChange(mid, it, before);
     } else {
-      data.items[mid] = [...itemsOf(mid), { id: uid("it"), name, price, type: str("type"), desc: str("desc"), stock, photo: ui.form.photo || null }];
+      data.items[mid] = [...itemsOf(mid), { id: uid("it"), name, price, type: str("type"), desc: str("desc"), stock, photos: (ui.form.photos || []).slice(0, LIMITS.photos(m)) }];
     }
     persist(); ui.form = {};
     back();
@@ -2332,6 +2812,198 @@ $app.addEventListener("submit", (e) => {
 document.getElementById("resetDemo")?.addEventListener("click", () => {
   try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(OLD_STORE_KEY); } catch (e) { /* ignore */ }
   location.reload();
+});
+
+// ---------- Events for search, pieces, stores, custom orders and posts ----------
+$app.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action, ds = el.dataset, mid = myMakerId();
+  const findReq = () => data.requests.find((x) => x.id === ds.id);
+
+  if (a === "open-piece") {
+    if (ds.maker !== mid) { data.views[ds.maker] = (data.views[ds.maker] || 0) + 1; persist(); }
+    go("piece", { maker: ds.maker, item: ds.item });
+  } else if (a === "jump") {
+    const t = document.getElementById(ds.target);
+    if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (a === "search-tab") { ui.searchTab = ds.tab; render(); }
+  else if (a === "clear-search") { ui.q = ""; render(); const i = document.getElementById("searchQ"); if (i) i.focus(); }
+  else if (a === "ics") {
+    const p = popupById(ds.id);
+    if (p) { downloadICS(p, ds.day); toast("Calendar file downloaded. Open it to add the event."); }
+  } else if (a === "watch-stock") {
+    if (!requireShopper("get back-in-stock alerts")) return;
+    const u = me(), list = data.stockWatch[ds.item] || [];
+    data.stockWatch[ds.item] = list.includes(u.id) ? list.filter((x) => x !== u.id) : [...list, u.id];
+    persist();
+    toast(data.stockWatch[ds.item].includes(u.id) ? "We'll notify you when it's back" : "Alert removed");
+  } else if (a === "need-pro-pieces") {
+    toast("Basic holds 15 pieces. Remove one, or turn on Pro for unlimited pieces.");
+  } else if (a === "need-pro-stores") {
+    toast(isPro(maker(mid)) ? "You've reached 5 store locations." : "Basic has 1 store. Turn on Pro to add branches.");
+  } else if (a === "piece-photo-remove" || a === "remove-piece-photo") {
+    captureForm();
+    const it = ui.params.item ? item(mid, ui.params.item) : null;
+    const photos = (ui.form.photos || (it && it.photos) || []).slice();
+    photos.splice(Number(ds.i), 1);
+    ui.form.photos = photos;
+    render();
+  } else if (a === "store-day") {
+    captureForm();
+    const st = ui.params.id ? (maker(mid).stores || []).find((x) => x.id === ui.params.id) : null;
+    const cur = ui.form.days || (st ? st.days : [1, 2, 3, 4, 5, 6]);
+    const d = Number(ds.day);
+    ui.form.days = cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d];
+    render();
+  } else if (a === "approve-store") {
+    const st = (maker(mid).stores || []).find((x) => x.id === ds.id);
+    if (st) { st.status = "approved"; persist(); toast(`${st.name} is live on your shop page`); }
+  } else if (a === "delete-store") {
+    const m = maker(mid);
+    if (!confirmTwice("s" + ds.id, "Tap Remove again to delete this store")) return;
+    m.stores = (m.stores || []).filter((x) => x.id !== ds.id);
+    persist(); toast("Store removed");
+  } else if (a === "decline-request") {
+    const q = findReq();
+    if (!q || !confirmTwice("dr" + q.id, "Tap Decline again to confirm")) return;
+    q.status = "declined"; q.reason = "The maker can't take this request right now.";
+    notify([q.shopperId], `${maker(q.makerId).name} can't take your custom ${typeLabel(q.type).toLowerCase()} request right now.`, "request", { id: q.id });
+    persist(); toast("Request declined");
+  } else if (a === "accept-quote") {
+    const q = findReq();
+    if (!q) return;
+    q.status = "accepted";
+    notify([creatorAccountOf(q.makerId)], `${account(q.shopperId).name} accepted your ${peso(q.quote.price)} quote. Ready by ${fmtDay(q.quote.readyDate)}.`, "request", { id: q.id });
+    persist(); toast("Quote accepted. The maker will start on it.");
+  } else if (a === "reject-quote") {
+    const q = findReq();
+    if (!q) return;
+    q.status = "rejected";
+    notify([creatorAccountOf(q.makerId)], `${account(q.shopperId).name} declined your quote for the custom ${typeLabel(q.type).toLowerCase()}.`, "request", { id: q.id });
+    persist(); toast("Quote declined");
+  } else if (a === "cancel-request") {
+    const q = findReq();
+    if (!q || !confirmTwice("cr" + q.id, "Tap Cancel again to confirm")) return;
+    q.status = "cancelled";
+    notify([creatorAccountOf(q.makerId)], `${account(q.shopperId).name} cancelled their custom request.`, "request", { id: q.id });
+    persist(); toast("Request cancelled");
+  } else if (a === "complete-request") {
+    const q = findReq();
+    if (!q) return;
+    q.status = "done";
+    notify([q.shopperId], `Thanks for picking up your custom piece from ${maker(q.makerId).name}!`, "request", { id: q.id });
+    persist(); toast("Marked as picked up and paid");
+  } else if (a === "delete-post") {
+    const m = maker(mid);
+    m.posts = (m.posts || []).filter((x) => x.id !== ds.id);
+    persist(); toast("Post deleted");
+  }
+});
+
+$app.addEventListener("change", (e) => {
+  const t = e.target, a = t.dataset.action;
+  if (a === "toggle-custom") {
+    const m = maker(myMakerId());
+    m.customOrders = t.checked; persist();
+    toast(m.customOrders ? "Shoppers can now send you custom requests" : "Custom requests turned off");
+  }
+  if (a === "piece-photo" && t.files && t.files[0]) {
+    captureForm();
+    const it = ui.params.item ? item(myMakerId(), ui.params.item) : null;
+    const photos = (ui.form.photos || (it && it.photos) || []).slice();
+    readPhoto(t.files[0], (url) => {
+      if (photos.length >= LIMITS.photos(maker(myMakerId()))) return toast("Photo limit reached");
+      ui.form.photos = [...photos, url];
+      render();
+    });
+  }
+});
+
+$app.addEventListener("input", (e) => {
+  if (e.target.id === "searchQ") { ui.q = e.target.value; render(); }
+});
+
+$app.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = e.target.id;
+  const f = new FormData(e.target);
+  const str = (k) => String(f.get(k) || "").trim();
+  const mid = myMakerId();
+
+  if (id === "storeForm") {
+    const m = maker(mid);
+    const st = ui.params.id ? (m.stores || []).find((x) => x.id === ui.params.id) : null;
+    if (!st && storesOf(m, true).length >= LIMITS.stores(m)) return fail(isPro(m) ? "You've reached 5 store locations." : "Basic includes 1 store. Turn on Pro to add branches.", null);
+    const name = str("name"), street = str("street"), lat = Number(f.get("lat")), lng = Number(f.get("lng"));
+    const days = ui.form.days || (st ? st.days : [1, 2, 3, 4, 5, 6]);
+    if (name.length < 3) return fail("Please enter your store's name.", "name");
+    if (street.length < 3) return fail("Please enter the street or building.", "street");
+    if (!lat || !lng) return fail("Tap the map to pin where your store is.", null);
+    if (!days.length) return fail("Pick at least one day the store is open.", null);
+    const open = readTime(f, "so"), close = readTime(f, "sc");
+    if (close <= open) return fail("Closing time must be after opening time.", "sc_h");
+    if (!f.get("public")) return fail("Only stores open to the public can be listed. Please confirm it isn't your home.", "public");
+    const rec = { name, street, barangay: str("barangay"), landmark: str("landmark"), lat, lng, days: DAY_ORDER.filter((d) => days.includes(d)), open, close };
+    const moved = st && (st.street !== rec.street || st.lat !== lat || st.lng !== lng);
+    if (st) Object.assign(st, rec, moved ? { status: "pending" } : {});
+    else m.stores = [...(m.stores || []), { id: uid("st"), ...rec, status: "pending" }];
+    persist(); ui.form = {};
+    back();
+    return toast(st && !moved ? "Store updated" : "Store saved. It shows on your shop page once the team approves it.");
+  }
+
+  if (id === "requestForm") {
+    const m = maker(ui.params.maker), u = me();
+    const color = str("color"), notes = str("notes"), budgetRaw = str("budget");
+    if (color.length < 3) return fail("Tell the maker the colors or materials you want.", "color");
+    if (notes.length < 10) return fail("Describe your idea in a sentence or two (at least 10 characters).", "notes");
+    const budget = budgetRaw ? Number(budgetRaw) : null;
+    if (budgetRaw && (!Number.isInteger(budget) || budget < 50 || budget > 50000)) return fail("Budget should be a whole-peso amount from ₱50 to ₱50,000.", "budget");
+    const nb = readDate(f, "nb", "needed-by date");
+    if (nb.error) return fail(nb.error, nb.field);
+    if (daysBetween(todayISO(), nb.iso) < 3) return fail("Give the maker at least 3 days. Choose a later date.", "nb_d");
+    const open = data.requests.filter((q) => q.shopperId === u.id && q.makerId === m.id && ["new", "quoted"].includes(q.status)).length;
+    if (open >= 3) return fail("You already have 3 open requests with this maker. Wait for their reply first.", null);
+    const q = { id: uid("rq"), makerId: m.id, shopperId: u.id, type: str("type"), basedOn: ui.params.item || null, size: str("size"), color, notes, budget,
+      neededBy: nb.iso, pickup: str("pickup"), status: "new", createdAt: todayISO() };
+    data.requests.push(q);
+    notify([creatorAccountOf(m.id)], `New custom request from ${u.name}: ${typeLabel(q.type)}, needed by ${fmtDay(q.neededBy)}.`, "request", { id: q.id });
+    persist(); ui.form = {};
+    tab("reservations");
+    return toast("Request sent. You'll get a notification when the maker replies.");
+  }
+
+  if (id === "quoteForm") {
+    const q = data.requests.find((x) => x.id === ui.params.id);
+    const price = Number(f.get("price"));
+    if (!Number.isInteger(price) || price < 50 || price > 50000) return fail("Enter a whole-peso price from ₱50 to ₱50,000.", "price");
+    const rd = readDate(f, "rd", "ready date");
+    if (rd.error) return fail(rd.error, rd.field);
+    if (rd.iso < todayISO()) return fail("The ready date can't be in the past.", "rd_d");
+    q.status = "quoted";
+    q.quote = { price, readyDate: rd.iso, note: str("note") };
+    notify([q.shopperId], `${maker(q.makerId).name} quoted ${peso(price)} for your custom ${typeLabel(q.type).toLowerCase()}, ready ${fmtDay(rd.iso)}.${rd.iso > q.neededBy ? " That's after your needed-by date." : ""}`, "request", { id: q.id });
+    persist(); ui.form = {};
+    render(true);
+    return toast("Quote sent");
+  }
+
+  if (id === "postForm") {
+    const m = maker(mid);
+    const title = str("title"), text = str("text");
+    if (title.length < 3) return fail("Add a short headline.", "title");
+    if (text.length < 10) return fail("Write a message of at least 10 characters.", "text");
+    const today = (m.posts || []).filter((po) => po.at.slice(0, 10) === new Date().toISOString().slice(0, 10)).length;
+    if (today >= 3) return fail("You've posted 3 announcements today. Try again tomorrow.", null);
+    const po = { id: uid("po"), kind: str("kind"), title, text, popupId: str("popup") || null, at: new Date().toISOString() };
+    m.posts = [...(m.posts || []), po];
+    const fs = followersOf(m.id);
+    notify(fs.map((x) => x.id), `${m.name}: ${title}`, "maker", { id: m.id });
+    persist(); ui.form = {};
+    render(true);
+    return toast(`Posted. ${fs.length} ${fs.length === 1 ? "follower was" : "followers were"} notified.`);
+  }
 });
 
 render(true);
